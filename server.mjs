@@ -6,15 +6,16 @@ import {fileURLToPath} from 'node:url';
 import {jsonl,dateTime,readData,summary,number} from './lib/data.mjs';
 import {schedule} from './lib/models.mjs';
 import {marketCatalog} from './lib/market.mjs';
-import {marketDirectory,personalDirectory,openPersonalStore} from './lib/storage.mjs';
+import {marketDirectory,backtestDirectory,personalDirectory,openPersonalStore,openBacktestDirectory} from './lib/storage.mjs';
 import {demoStrategy} from './lib/demo-strategy.mjs';
+import {backtestStore} from './lib/backtest-results.mjs';
 import {methods,forecastContract} from './lib/methods.mjs';
 import {experimentCatalog,experimentView} from './lib/experiments.mjs';
 const ROOT=path.dirname(fileURLToPath(import.meta.url));
-export function createServer({dataDir=personalDirectory,marketDir=marketDirectory}={}){
+export function createServer({dataDir=personalDirectory,marketDir=marketDirectory,backtestDir=backtestDirectory}={}){
  const legacy=dataDir===personalDirectory?path.join(ROOT,'data','records.jsonl'):undefined;
  const store=openPersonalStore(dataDir,marketDir,legacy);
- const markets=marketCatalog(marketDir);
+ const markets=marketCatalog(marketDir),backtests=backtestStore(openBacktestDirectory(backtestDir,marketDir,dataDir));
  const append=e=>fs.appendFileSync(store,JSON.stringify(e)+'\n',{mode:0o600});
  const reply=(res,status,data,extra={})=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store',...extra});res.end(JSON.stringify(data));};
  return http.createServer(async(req,res)=>{
@@ -36,7 +37,11 @@ export function createServer({dataDir=personalDirectory,marketDir=marketDirector
    }
    if(req.method==='GET'&&u.pathname==='/api/bootstrap'){
     const {symbol,name,firstDate,snapshotDate,quote,synthetic}=market;
-    return reply(res,200,{symbol,name,firstDate,snapshotDate,quote,synthetic,strategyReplay:synthetic,instruments:markets.list(),timezone:'Asia/Shanghai',methods,contract:forecastContract,schedule});
+    const demos=synthetic?demoStrategy.books.map(book=>({id:book.id,strategy:demoStrategy.strategy,
+      version:demoStrategy.version,profile:book.id,from:demoStrategy.from,to:demoStrategy.to,source:demoStrategy.source})):[];
+    const strategyRuns=[...demos,...backtests.list(symbol)];
+    return reply(res,200,{symbol,name,firstDate,snapshotDate,quote,synthetic,strategyReplay:strategyRuns.length>0,
+      strategyRuns,instruments:markets.list(),timezone:'Asia/Shanghai',methods,contract:forecastContract,schedule});
    }
    if(req.method==='GET'&&u.pathname==='/api/forecasts'){
     const dataset=u.searchParams.get('dataset')??'replay';if(!['replay','records'].includes(dataset))return reply(res,400,{error:'未知数据集'});
@@ -50,11 +55,24 @@ export function createServer({dataDir=personalDirectory,marketDir=marketDirector
     if(!/^\d{4}-\d{2}-\d{2}$/.test(from)||!/^\d{4}-\d{2}-\d{2}$/.test(to)||from>to)return reply(res,400,{error:'请选择有效起止日期'});
     try{return reply(res,200,experimentView(events(),market,{experiment:u.searchParams.get('experiment')??'five-hour',method:u.searchParams.get('method')??undefined,from,to,matched:u.searchParams.get('matched')!=='0'}));}catch(e){return reply(res,400,{error:e.message});}
    }
-   if(req.method==='GET'&&u.pathname==='/api/strategy-trades')return market.synthetic?reply(res,200,demoStrategy):reply(res,404,{error:'该证券未加载策略回放。'});
+   if(req.method==='GET'&&u.pathname==='/api/strategy-trades'){
+    const run=u.searchParams.get('run');
+    if(market.synthetic&&(!run||demoStrategy.books.some(book=>book.id===run)))return reply(res,200,demoStrategy);
+    const stored=run&&backtests.get(run,market.symbol);
+    if(!stored)return reply(res,404,{error:'该证券未加载此策略回放。'});
+    const comparisons=stored.meta.comparisonKey?backtests.list(market.symbol).filter(other=>
+      other.id!==run&&other.comparisonKey===stored.meta.comparisonKey):[];
+    return reply(res,200,{...stored.meta,books:[stored.book],comparisons});
+   }
    if(req.method==='GET'&&u.pathname==='/api/candles'){
     const frame=u.searchParams.get('timeframe')??'1h',until=u.searchParams.get('until')??market.snapshotDate,from=u.searchParams.get('from');
     const validDate=/^\d{4}-\d{2}-\d{2}$/;
     if(!['1d','1h','30m'].includes(frame)||!validDate.test(until)||(from&&(!validDate.test(from)||from>until)))return reply(res,400,{error:'无效K线周期或日期'});
+    const run=u.searchParams.get('run');
+    if(run&&!(market.synthetic&&demoStrategy.books.some(book=>book.id===run))){
+     const snapshot=backtests.candles(run,market.symbol,frame);
+     return snapshot?reply(res,200,snapshot):reply(res,404,{error:'该策略的行情快照不可用。'});
+    }
     return reply(res,200,market.candles(frame,from,until));
    }
    if(req.method==='POST'&&['/api/records','/api/evaluations'].includes(u.pathname)){

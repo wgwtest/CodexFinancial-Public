@@ -90,7 +90,7 @@ test('独立策略配置可修改首仓、资金情景和撮合设置', async t 
   const cli = fileURLToPath(new URL('../strategy/replay.mjs', import.meta.url));
   const output = execFileSync(process.execPath, [cli, '--config', file, '--demo'], { encoding: 'utf8' });
   const report = JSON.parse(output);
-  assert.deepEqual(report.strategy, { id: 'B7-High', version: '2', profile: 'research' });
+  assert.deepEqual(report.strategy, { id: 'B7-High', version: '2', profile: 'research', rules: 'ladder' });
   assert.deepEqual(report.config.betaWeights, [.13, .145, .19]);
   assert.equal(report.config.commissionMin, 7);
   assert.equal(report.summary.capital, baseline.summary.capital);

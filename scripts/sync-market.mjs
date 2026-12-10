@@ -53,16 +53,16 @@ function request(socket, type, fields) {
   });
 }
 
-async function historical(ticker, fields, from, to, frequency) {
+async function records(type, query) {
   const socket = net.createConnection({ host, port: 10030 });
   socket.setTimeout(15000);
   try {
     // BaoStock's documented anonymous access parameters, never a local account.
     await request(socket, '00', ['login', 'anonymous', '123456', '0']);
-    const parts = await request(socket, '95', [
-      'query_history_k_data_plus', 'anonymous', '1', '10000', ticker, fields, from, to, frequency, '3',
-    ]);
+    const parts = await request(socket, type, [query[0], 'anonymous', '1', '10000', ...query.slice(1)]);
     const payload = parts.find(part => part.startsWith('{'));
+    // 成功但无分红时，BaoStock 返回空记录字段和字段说明。
+    if (!payload && type === '13' && parts[2] === query[0] && parts[6] === '') return [];
     assert(payload, 'BaoStock 响应缺少行情数据');
     const entries = JSON.parse(payload).record;
     assert(Array.isArray(entries) && entries.length < 10000, '行情返回可能被截断');
@@ -70,6 +70,26 @@ async function historical(ticker, fields, from, to, frequency) {
   } finally {
     socket.destroy();
   }
+}
+
+function historical(ticker, fields, from, to, frequency) {
+  return records('95', ['query_history_k_data_plus', ticker, fields, from, to, frequency, '3']);
+}
+
+async function corporateActions(ticker, from, to) {
+  const actions = [];
+  for (let year = Number(from.slice(0, 4)); year <= Number(to.slice(0, 4)); year++) {
+    const rows = await records('13', ['query_dividend_data', ticker, String(year), 'operate']);
+    for (const row of rows) {
+      const date = row[6];
+      if (!date || date < from || date > to) continue;
+      const cash = Number(row[9] || 0), bonusShares = Number(row[11] || 0), reserveShares = Number(row[13] || 0);
+      assert.equal(row[0], ticker);
+      assert([cash, bonusShares, reserveShares].every(x => Number.isFinite(x) && x >= 0), '分红送转字段无效');
+      if (cash || bonusShares || reserveShares) actions.push({ date, dividend: cash, splitRatio: 1 + bonusShares + reserveShares });
+    }
+  }
+  return actions;
 }
 
 const date = value => value.toISOString().slice(0, 10);
@@ -82,19 +102,21 @@ assert(isoDate(from) && isoDate(to) && from <= to && to < today,
   '用法: npm run market:sync -- YYYY-MM-DD YYYY-MM-DD（北京时间，仅已结束日期）');
 
 fs.mkdirSync(marketDirectory, { recursive: true });
-const benchmark = await historical('sh.000001', 'date,close', from, to, 'd');
+const warmupFrom = date(new Date(Date.parse(from) - 60 * oneDay));
+const benchmark = await historical('sh.000001', 'date,close', warmupFrom, to, 'd');
 for (const instrument of instruments) {
-  const daily = await historical(instrument.ticker, dayFields, from, to, 'd');
+  const daily = await historical(instrument.ticker, dayFields, warmupFrom, to, 'd');
+  const actions = await corporateActions(instrument.ticker, warmupFrom, to);
   const intraday = [];
   const end = Date.parse(to);
-  for (let start = Date.parse(from); start <= end; start += 90 * oneDay) {
+  for (let start = Date.parse(warmupFrom); start <= end; start += 90 * oneDay) {
     const bound = Math.min(end, start + 89 * oneDay);
     intraday.push(...await historical(instrument.ticker, barFields, date(new Date(start)), date(new Date(bound)), '30'));
   }
   assert(intraday.length, instrument.symbol + ' 无30分钟数据');
   const payload = {
     symbol: instrument.symbol, source: 'BaoStock', adjustment: 'unadjusted',
-    retrievedAt: new Date().toISOString(), requestedFrom: from, requestedTo: to, daily, intraday, benchmark,
+    retrievedAt: new Date().toISOString(), requestedFrom: from, requestedTo: to, daily, intraday, benchmark, actions,
   };
   const market = normalizeMarket(instrument, payload);
   assert(market.candles('30m', from, to).rows.length, instrument.symbol + ' 无与日线对齐的分钟数据');
@@ -106,5 +128,5 @@ for (const instrument of instruments) {
   } finally {
     fs.rmSync(temporary, { force: true });
   }
-  console.log(instrument.name, market.firstDate, market.snapshotDate, daily.length + ' 根日线', intraday.length + ' 根30分钟线');
+  console.log(instrument.name, market.firstDate, market.snapshotDate, daily.length + ' 根日线', intraday.length + ' 根30分钟线', actions.length + ' 项公司行为');
 }

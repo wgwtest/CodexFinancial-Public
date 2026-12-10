@@ -12,8 +12,9 @@ const signed=value=>(value>0?'+':'')+money.format(value);
 
 export function tradeReadoutMarkup(){
  return `<div class="strategy-overview">
-   <strong>B7-High · 合成成交回放</strong>
+   <strong id="trade-heading">策略成交回放</strong>
    <span id="trade-summary"></span>
+   <span id="trade-comparison" hidden></span>
    <div class="trade-legend" aria-label="成交图例">${Object.entries(marks).map(([kind,mark])=>
      `<span class="trade-${kind}"><b aria-hidden="true">${mark.symbol}</b> ${mark.label}</span>`).join('')}</div>
  </div>
@@ -138,8 +139,18 @@ export function mountTradeOverlay({chart,candles,state,bars,stamp,priceValue}){
  if(!book||!summary||!detail)return;
  const matches=matchTradeCandles(book.trades,bars,stamp);
  const unmatched=book.trades.length-matches.length;
- summary.textContent=`首仓 ${book.starterPct}% · 模拟成交 ${book.trades.length} 笔 · 演示区间扣费收益 ${signed(book.returnPct)}%`;
+ document.querySelector('#trade-heading').textContent=`${replay.strategy} v${replay.version}`;
+ summary.textContent=`扣费收益 ${signed(book.returnPct)}% · 最大回撤 ${money.format(book.maxDDPct)}% · 最高投入 ${money.format(book.maxDeployed)} 元 · 成交 ${book.trades.length} 笔`;
  if(unmatched)summary.textContent+=` · ${unmatched} 笔缺少对应 K 线`;
+ const comparison=document.querySelector('#trade-comparison');
+ const other=replay.comparisons?.[0];
+ if(other){
+   comparison.hidden=false;
+   comparison.textContent='同口径对照 '+other.strategy+' v'+other.version+
+     ' · 扣费收益 '+signed(100*other.metrics.net/other.metrics.capital)+'%'+
+     ' · 最大回撤 '+money.format(other.metrics.maxDDPct)+'%'+
+     ' · 最高投入 '+money.format(other.metrics.maxDeployed)+' 元';
+ }
  summary.title=`${replay.source} · ${replay.from} 至 ${replay.to} · 北京时间`;
 
  const layer=attachTradeBadges(chart,candles,matches,priceValue);

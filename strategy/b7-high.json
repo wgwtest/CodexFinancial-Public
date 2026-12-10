@@ -1,6 +1,7 @@
 {
   "id": "B7-High",
   "version": "1",
+  "rules": "ladder",
   "parameters": {
     "betaEntry": "priorBand",
     "betaBandType": "simple",
@@ -28,10 +29,10 @@
     "betaExecutionPriority": "buy_windows",
     "betaTargetFadeDays": 40,
     "betaVolTarget": 0.04,
-    "betaAddDeadline": 16,
-    "betaPriceCage": true
+    "betaAddDeadline": 16
   },
   "execution": {
+    "betaPriceCage": true,
     "strictFill": true,
     "delay": 1,
     "slip": 0.03,

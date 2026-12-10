@@ -6,9 +6,8 @@ const icons={grid:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y
 const icon=name=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]||icons.grid}</svg>`;
 const state={page:'overview',dataset:'replay',experiment:'five-hour',method:'zero',catalog:[],analysis:null,rangeFrom:'2026-01-01',rangeTo:'',rangePreset:'year',matched:true,tablePage:0,date:'',timeframe:'1h',showMA:false,showForecast:true,showBenchmark:true,showSector:true,relativeCompare:false,indexChoice:'market',candles:null,rows:[],bars:[],boot:null,allRows:[],modal:null};
 const initialQuery=new URLSearchParams(location.search);
-const strategyBooks=['32','64'];
 state.symbol=initialQuery.get('symbol')??'DEMO';
-if(strategyBooks.includes(initialQuery.get('strategy'))){
+if(initialQuery.has('strategy')){
  state.strategyView=initialQuery.get('strategy');
  state.timeframe='1d';
 }
@@ -22,15 +21,15 @@ let loadGeneration=0;
 async function load(){
  state.boot=await api('/api/bootstrap');state.catalog=(await api('/api/experiments')).experiments;
  document.title=state.boot.name+' · CodexFinancial';
- if(!state.boot.strategyReplay)state.strategyView='';
+ if(!state.boot.strategyRuns.some(run=>run.id===state.strategyView))state.strategyView='';
  if(!state.rangeTo){state.rangeTo=state.boot.snapshotDate;state.rangeFrom=state.boot.firstDate;}
  if(await loadRows())render();
 }
 async function loadRows(){
  const generation=++loadGeneration;
  if(state.page==='overview'&&state.strategyView){
-  const [replay,overlay]=await Promise.all([api('/api/strategy-trades'),import('./trade-overlay.js')]);
-  const params=new URLSearchParams({timeframe:state.timeframe,from:replay.from,until:replay.to});
+  const [replay,overlay]=await Promise.all([api('/api/strategy-trades?'+new URLSearchParams({run:state.strategyView})),import('./trade-overlay.js')]);
+  const params=new URLSearchParams({timeframe:state.timeframe,from:replay.from,until:replay.to,run:state.strategyView});
   const candles=await api('/api/candles?'+params);
   if(generation!==loadGeneration)return false;
   state.tradeReplay=replay;
@@ -74,7 +73,7 @@ function bindDashboard(){
  document.querySelectorAll('[data-timeframe]').forEach(el=>el.onclick=()=>{state.timeframe=el.dataset.timeframe;refreshView();});
  if($('#strategy-trade-select'))$('#strategy-trade-select').onchange=e=>{
   const next=e.target.value;
-  if(!strategyBooks.includes(next)&&next!=='')return;
+  if(next&&!state.boot.strategyRuns.some(run=>run.id===next))return;
   if(!state.strategyView&&next)state.timeframe='1d';
   state.strategyView=next;
   state.focusTradeTime=null;
