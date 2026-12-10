@@ -1,3 +1,4 @@
+// 公开数据与命令行测试：页面接口、模型对比、K线、成交回放与独立配置。
 import assert from 'node:assert/strict';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
@@ -6,11 +7,18 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { createServer } from '../server.mjs';
-import { demoDays } from '../lib/demo.mjs';
-import { defaultStrategy, replay } from '../strategy/replay.mjs';
+import { resolveBacktestInput, runBacktest } from '../application/backtest-service.mjs';
+import { demoMarket } from '../market/adapters/synthetic-market.mjs';
+import { createStrategyRepository } from '../storage/strategy-repository.mjs';
+import { validateStrategy } from '../strategy/backtest.mjs';
+
+const ROOT = new URL('../', import.meta.url);
+const defaultStrategy = validateStrategy(
+  createStrategyRepository(new URL('./strategy/config/b7-high.json', ROOT)).read());
+const input = resolveBacktestInput(demoMarket);
 
 test('公开数据支持页面、模型对比、K线和成交回放', async t => {
-  const dataDir = await mkdtemp(path.join(tmpdir(), 'financial-public-'));
+  const dataDir = await mkdtemp(path.join(tmpdir(), 'tradelab-public-'));
   const server = createServer({ dataDir });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(async () => {
@@ -56,16 +64,18 @@ test('公开数据支持页面、模型对比、K线和成交回放', async t =>
   const record = await created.json();
   assert.equal(record.retrospective, true);
   assert.equal((await post('/api/evaluations', { forecastId: record.id, actual: 10.2, source: 'test' })).status, 201);
+  assert.equal((await post('/api/evaluations', { forecastId: record.id, actual: 10.3, source: 'test' })).status, 409);
   const history = await get('/api/forecasts?dataset=records');
   assert.equal(history.rows[0].actual, 10.2);
   assert.equal((await get('/api/export')).events.length, 2);
   assert.equal((await fetch(url + '/account_state.json')).status, 404);
+  assert.equal((await fetch(url + '/api/predict', { method: 'POST' })).status, 409);
 });
 
 test('两个资金情景可重复运行，成交满足 T+1 与现金约束', () => {
-  for (const book of ['32', '64']) {
-    const a = replay(demoDays, { book });
-    const b = replay(demoDays, { book });
+  for (const profileId of ['32', '64']) {
+    const a = runBacktest(input, { strategy: defaultStrategy, profileId });
+    const b = runBacktest(input, { strategy: defaultStrategy, profileId });
     assert.deepEqual(a.summary, b.summary);
     assert.ok(a.trades.length > 0);
     assert.ok(a.summary.minCash >= 0);
@@ -76,25 +86,25 @@ test('两个资金情景可重复运行，成交满足 T+1 与现金约束', () 
 });
 
 test('独立策略配置可修改首仓、资金情景和撮合设置', async t => {
-  const dataDir = await mkdtemp(path.join(tmpdir(), 'financial-strategy-'));
+  const dataDir = await mkdtemp(path.join(tmpdir(), 'tradelab-strategy-'));
   t.after(() => rm(dataDir, { recursive: true, force: true }));
   const file = path.join(dataDir, 'b7-v2.json');
-  const baseline = replay(demoDays, { book: '32' });
+  const baseline = runBacktest(input, { strategy: defaultStrategy, profileId: '32' });
   const variant = structuredClone(defaultStrategy);
   variant.version = '2';
   variant.execution.commissionMin = 7;
   variant.profiles = { research: { capital: baseline.summary.capital,
-    parameters: { betaWeights: [.13, .145, .19] } } };
+    rules: { betaWeights: [.13, .145, .19] } } };
   await writeFile(file, JSON.stringify(variant));
 
-  const cli = fileURLToPath(new URL('../strategy/replay.mjs', import.meta.url));
+  const cli = fileURLToPath(new URL('../scripts/replay.mjs', import.meta.url));
   const output = execFileSync(process.execPath, [cli, '--config', file, '--demo'], { encoding: 'utf8' });
   const report = JSON.parse(output);
   assert.deepEqual(report.strategy, { id: 'B7-High', version: '2', profile: 'research', rules: 'ladder' });
-  assert.deepEqual(report.config.betaWeights, [.13, .145, .19]);
-  assert.equal(report.config.commissionMin, 7);
+  assert.deepEqual(report.config.rules.betaWeights, [.13, .145, .19]);
+  assert.equal(report.config.execution.commissionMin, 7);
   assert.equal(report.summary.capital, baseline.summary.capital);
   assert.notEqual(report.trades[0].qty, baseline.trades[0].qty);
   assert.notEqual(report.trades[0].fee, baseline.trades[0].fee);
-  assert.equal(baseline.config.betaWeights[0], .115);
+  assert.equal(baseline.config.rules.betaWeights[0], .115);
 });

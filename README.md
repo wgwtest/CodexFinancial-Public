@@ -11,9 +11,9 @@ TradeLab 是一个本地运行的**短期交易策略工具**，用于查看历�
 | 回测结果与行情快照 | 本机应用数据目录下的 `TradeLab/backtests/`，通过回测命令保存 |
 | 交易预测和到期评价 | 本机应用数据目录下的 `TradeLab/personal/records.jsonl`，按证券查询与导出 |
 
-Windows 的应用数据目录为 `%LOCALAPPDATA%`，Linux 和 macOS 默认使用 `~/.local/share`。可用 `TRADELAB_MARKET_DIR`、`TRADELAB_BACKTEST_DIR` 和 `TRADELAB_PERSONAL_DIR` 指定不同目录。旧的 `CODEXFINANCIAL_*` 环境变量仍兼容，但新变量优先。
+Windows 的应用数据目录为 `%LOCALAPPDATA%`，Linux 和 macOS 默认使用 `~/.local/share`。可用 `TRADELAB_MARKET_DIR`、`TRADELAB_BACKTEST_DIR` 和 `TRADELAB_PERSONAL_DIR` 指定不同目录。
 
-服务拒绝把个人记录放到 Git 仓库内或行情目录下。本机应用没有向远端同步个人记录的功能。若旧公开版的 `data/records.jsonl` 存在，首次启动会把它复制至新目录，保留原文件和已有新记录。原 `CodexFinancial/` 数据目录不会自动移动；升级后可将其中的 `market/`、`backtests/`、`personal/` 复制到 `TradeLab/`，或通过旧环境变量继续使用原目录。
+服务拒绝把个人记录放到 Git 仓库内或行情目录下。本机应用没有向远端同步个人记录的功能。
 
 ## 本地启动
 
@@ -54,23 +54,43 @@ npm run replay -- path/to/days.json 64 2026-01-05 2026-12-08
 
 ### 调参和版本对比
 
-默认参数在 [strategy/b7-high.json](strategy/b7-high.json)。复制一份配置，改 `version` 并保存为新文件。同一套引擎即可重跑。配置可以放在项目目录外。
+默认参数在 [strategy/config/b7-high.json](strategy/config/b7-high.json)。复制一份配置，改 `version` 并保存为新文件。同一套引擎即可重跑。配置可以放在项目目录外。
 
-- `parameters`：入场、加仓、退出和风控规则。
-- `profiles`：资金情景。各情景的 `capital` 是本金，`parameters.betaWeights` 第一个数是首仓比例，其余依次为补仓比例。情景参数可以覆盖通用策略参数，同名数组会整组替换。未知参数、错拼字段和不合法的值会在回测前报错。
+配置为 `StrategyConfig/v2`，参数按分组独立校验，不保留旧版扁平字段：
+
+- `ruleSet`：规则集合标识，如 `ladder`。
+- `rules`：入场、加仓、窗口结构与仓位规模。
+- `risk`：风险预算、退出方式、冷却与账户风控。
 - `execution`：撮合延迟、滑点、最低佣金和历史税费口径。对比策略时保持这些设置一致。
+- `profiles`：资金情景。各情景的 `capital` 是本金，`rules.betaWeights` 第一个数是首仓比例，其余依次为补仓比例。情景可按 `rules`、`risk`、`execution` 覆盖通用参数，同名数组会整组替换。未知参数、错拼字段、跨分组同名参数和不合法的值都会在回测前报错。
 
 ```sh
 npm run replay -- --config ./b7-v2.json --symbol 002368.SZ 32 2026-01-05 2026-12-09 --save
 npm run replay -- --config ./b7-v2.json path/to/days.json 64 2026-01-05 2026-12-08
 ```
 
-结果带策略 ID、版本、资金情景、实际生效参数和数据指纹。规则模块负责入场、补仓和退出意图，撮合模块负责限价、滑点及税费，回测循环负责现金、持仓和交易记录。新规则实现相同接口后，在 [strategy/rules.mjs](strategy/rules.mjs) 注册即可复用撮合与结果展示。当前引擎仍沿用阶梯策略的持仓周期和冷却流程。
+结果带策略 ID、版本、资金情景、实际生效参数和数据指纹。规则集合只产生交易意图，撮合适配器只产生成交，账本唯一拥有现金、持仓与成本事实。新规则实现 `StrategyRuleSet/v1` 合同后，在 [strategy/rules/registry.mjs](strategy/rules/registry.mjs) 注册即可复用撮合与结果展示，无需修改引擎。
+
+### 目录结构
+
+| 目录 | 职责 |
+| --- | --- |
+| `contracts/` | 跨领域合同（StrategyConfig/v2） |
+| `strategy/core/` | 回测引擎与组合账本，不依赖具体规则 |
+| `strategy/rules/` | 规则集合实现与注册表 |
+| `strategy/execution/` | 撮合适配器 |
+| `market/` | 证券目录、行情标准化、行情仓储与数据源适配器 |
+| `application/` | 应用服务与 DTO 映射，不访问文件系统 |
+| `storage/` | 行情、回测结果、个人记录与策略配置的持久化 |
+| `server/` | HTTP 路由、请求校验与静态资源适配器 |
+| `public/api`、`public/state`、`public/views`、`public/charts` | 前端 API 客户端、状态、视图与图表 |
+
+证券清单在 [market/config/instruments.json](market/config/instruments.json)，新增证券只需增加目录项。运行 `npm run check:deps` 可校验依赖方向。
 
 自带回测数据应为按日期正序排列的 JSON 数组。可导出合成示例查看完整输入结构。
 
 ```sh
-node --input-type=module -e "import {writeFileSync} from 'node:fs'; import {demoDays} from './lib/demo.mjs'; writeFileSync('sample-input.json', JSON.stringify(demoDays))"
+node --input-type=module -e "import {writeFileSync} from 'node:fs'; import {demoDays} from './market/adapters/synthetic-market.mjs'; writeFileSync('sample-input.json', JSON.stringify(demoDays))"
 ```
 
 每个交易日包括 `date`、`open`、`close`、`reference`（前收或除权参考价）、`atrBefore`（基于已完成交易日的 ATR）和八根依次排列的 30 分钟 `b`。每根记录包括 `stamp`（北京时间结束时刻）、`o/h/l/c/v`（元、股），可在 `fine` 提供同口径五分钟记录。需要处理公司行为时，可传入 `dividend`、`splitRatio` 和停牌标识 `noTrade`。历史复算需要提供相同的行情、预热区间和公司行为数据。下载缓存会经过同一回测输入校验，再交给引擎。

@@ -1,0 +1,238 @@
+// 成交回放叠加层：成交标记、图例与逐笔详情。
+// 只读取状态；选中成交通过 store action 记录，不直接修改共享状态。
+const marks = {
+  buy: { label: '首仓买入', symbol: '买', color: '#155aba' },
+  add: { label: '补仓买入', symbol: '补', color: '#137c60' },
+  sell: { label: '卖出', symbol: '卖', color: '#b5410c' },
+};
+const exitLabels = {
+  basket_target: '达到整仓目标', profit_limit: '反弹止盈', profit_partial: '分批止盈',
+  trail_exit: '跟踪退出', loss_exit: '亏损风控', time_exit: '到期退出', account_loss_exit: '账户风控',
+};
+const money = new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const signed = value => (value > 0 ? '+' : '') + money.format(value);
+
+export function tradeReadoutMarkup() {
+  const legend = Object.entries(marks).map(([kind, mark]) =>
+    `<span class="trade-${kind}"><b aria-hidden="true">${mark.symbol}</b> ${mark.label}</span>`).join('');
+  return `<div class="strategy-overview">
+   <strong id="trade-heading">策略成交回放</strong>
+   <span id="trade-summary"></span>
+   <span id="trade-comparison" hidden></span>
+   <div class="trade-legend" aria-label="成交图例">${legend}</div>
+ </div>
+ <div class="trade-readout" aria-label="模拟成交详情">
+   <div class="trade-navigation">
+     <button type="button" id="trade-prev" aria-label="上一笔成交">‹</button>
+     <span id="trade-position"></span>
+     <button type="button" id="trade-next" aria-label="下一笔成交">›</button>
+   </div>
+   <div class="trade-values" id="trade-detail" aria-live="polite"></div>
+   <button type="button" id="trade-focus" class="chart-reset">定位成交</button>
+ </div>`;
+}
+
+/**
+ * 图表 K 线与成交窗口都使用收盘时间戳。
+ * 行情缺少某根 K 线时绝不把成交挪到另一个交易日。
+ */
+export function matchTradeCandles(trades, bars, stamp) {
+  const byDate = new Map();
+  for (const bar of bars) {
+    if (!byDate.has(bar.date)) byDate.set(bar.date, []);
+    byDate.get(bar.date).push(bar);
+  }
+  return trades.flatMap(trade => {
+    const fillEnd = stamp(trade.time);
+    const candle = byDate.get(trade.time.slice(0, 10))?.find(bar => bar.time >= fillEnd);
+    return candle ? [{ ...trade, candleTime: candle.time }] : [];
+  });
+}
+
+function attachTradeBadges(chart, series, trades, priceValue) {
+  const width = 26, height = 23;
+  const offsets = [25, 51, 77, 103, -25, -51, -77, -103];
+  const scale = chart.timeScale();
+  const points = trades.map((trade, index) => ({
+    index, time: trade.candleTime, price: priceValue(trade.price), kind: trade.kind, ...marks[trade.kind],
+  }));
+  let selected = -1, visible = [], requestUpdate = () => {};
+
+  function layout(mediaWidth, mediaHeight) {
+    const placed = [];
+    for (const point of points) {
+      const x = scale.timeToCoordinate(point.time), y = series.priceToCoordinate(point.price);
+      if (x === null || y === null || x < 0 || x > mediaWidth || y < 0 || y > mediaHeight) continue;
+      const left = Math.max(2, Math.min(x - width / 2, mediaWidth - width - 2));
+      const direction = point.kind === 'sell' ? -1 : 1;
+      const choices = offsets.map(offset => Math.max(2, Math.min(y + direction * offset - height / 2, mediaHeight - height - 2)));
+      const top = choices.find(candidate => placed.every(other =>
+        left + width + 2 < other.left || other.left + width + 2 < left ||
+        candidate + height + 2 < other.top || other.top + height + 2 < candidate)) ?? choices[0];
+      placed.push({ ...point, x, y, left, top });
+    }
+    return placed.sort((a, b) => Number(a.index === selected) - Number(b.index === selected));
+  }
+
+  const renderer = {
+    draw(target) {
+      target.useMediaCoordinateSpace(({ context: ctx, mediaSize: { width: mediaWidth, height: mediaHeight } }) => {
+        visible = layout(mediaWidth, mediaHeight);
+        ctx.save();
+        ctx.lineCap = 'round';
+        for (const { x, y, left, top, color } of visible) {
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(left + width / 2, top + height / 2);
+          ctx.strokeStyle = '#fff';
+          ctx.lineWidth = 4;
+          ctx.stroke();
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(x, y, 3.5, 0, 2 * Math.PI);
+          ctx.fillStyle = color;
+          ctx.fill();
+          ctx.strokeStyle = '#fff';
+          ctx.lineWidth = 1.75;
+          ctx.stroke();
+        }
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = '700 15px "Microsoft YaHei", sans-serif';
+        for (const { index, left, top, color, symbol } of visible) {
+          ctx.beginPath();
+          ctx.roundRect(left, top, width, height, 5);
+          ctx.fillStyle = color;
+          ctx.fill();
+          ctx.strokeStyle = index === selected ? '#142f49' : '#fff';
+          ctx.lineWidth = index === selected ? 2.5 : 1.75;
+          ctx.stroke();
+          ctx.fillStyle = '#fff';
+          ctx.fillText(symbol, left + width / 2, top + height / 2 + 1);
+        }
+        ctx.restore();
+      });
+    },
+  };
+  const views = [{ zOrder: () => 'top', renderer: () => renderer }];
+  const pick = ({ x, y }) => visible.findLast(p =>
+    (x >= p.left - 2 && x <= p.left + width + 2 && y >= p.top - 2 && y <= p.top + height + 2) ||
+    Math.hypot(p.x - x, p.y - y) <= 6);
+  series.attachPrimitive({
+    attached(params) { requestUpdate = params.requestUpdate; },
+    paneViews: () => views,
+    autoscaleInfo(start, end) {
+      const prices = points.flatMap(point => {
+        const index = scale.timeToIndex(point.time);
+        return index !== null && index >= start && index <= end ? [point.price] : [];
+      });
+      return prices.length ? { priceRange: { minValue: Math.min(...prices), maxValue: Math.max(...prices) } } : null;
+    },
+    hitTest(x, y) {
+      const hit = pick({ x, y });
+      return hit ? { externalId: 'trade-' + hit.index, zOrder: 'top', hitTestPriority: 2, cursorStyle: 'pointer' } : null;
+    },
+  });
+  return { pick, setSelected(index) { selected = index; requestUpdate(); } };
+}
+
+/**
+ * 挂载成交叠加层。
+ * @param {object} options
+ * @param {object} options.chart 图表实例
+ * @param {object} options.candles K 线序列
+ * @param {object} options.state 页面状态
+ * @param {object} options.actions store action
+ * @param {object[]} options.bars 已转换的 K 线
+ * @param {(t: string) => number} options.stamp 时间戳转换
+ * @param {(v: number) => number} options.priceValue 价格刻度转换
+ */
+export function mountTradeOverlay({ chart, candles, state, actions, bars, stamp, priceValue }) {
+  const replay = state.tradeReplay;
+  const book = replay?.books.find(row => row.id === state.strategyView);
+  const summary = document.querySelector('#trade-summary');
+  const detail = document.querySelector('#trade-detail');
+  if (!book || !summary || !detail) return;
+  const matches = matchTradeCandles(book.trades, bars, stamp);
+  const unmatched = book.trades.length - matches.length;
+  document.querySelector('#trade-heading').textContent = `${replay.strategy} v${replay.version}`;
+  summary.textContent = `扣费收益 ${signed(book.returnPct)}% · 最大回撤 ${money.format(book.maxDDPct)}% · 最高投入 ${money.format(book.maxDeployed)} 元 · 成交 ${book.trades.length} 笔`;
+  if (unmatched) summary.textContent += ` · ${unmatched} 笔缺少对应 K 线`;
+  const comparison = document.querySelector('#trade-comparison');
+  const other = replay.comparisons?.[0];
+  if (other) {
+    comparison.hidden = false;
+    comparison.textContent = '同口径对照 ' + other.strategy + ' v' + other.version +
+      ' · 扣费收益 ' + signed(100 * other.metrics.net / other.metrics.capital) + '%' +
+      ' · 最大回撤 ' + money.format(other.metrics.maxDDPct) + '%' +
+      ' · 最高投入 ' + money.format(other.metrics.maxDeployed) + ' 元';
+  }
+  summary.title = `${replay.source} · ${replay.from} 至 ${replay.to} · 北京时间`;
+
+  const layer = attachTradeBadges(chart, candles, matches, priceValue);
+  const previous = document.querySelector('#trade-prev');
+  const next = document.querySelector('#trade-next');
+  const focus = document.querySelector('#trade-focus');
+  const position = document.querySelector('#trade-position');
+  let current = Math.max(0, matches.findIndex(trade => trade.time === state.focusTradeTime));
+
+  const jumpTo = () => {
+    const trade = matches[current];
+    if (!trade) return;
+    const i = bars.findIndex(bar => bar.time === trade.candleTime);
+    chart.timeScale().setVisibleRange({
+      from: bars[Math.max(0, i - 12)].time, to: bars[Math.min(bars.length - 1, i + 12)].time,
+    });
+  };
+  function select(index, reveal = false) {
+    current = index;
+    const trade = matches[current];
+    previous.disabled = !trade || current === 0;
+    next.disabled = !trade || current === matches.length - 1;
+    focus.disabled = !trade;
+    position.textContent = trade ? `${current + 1} / ${matches.length}` : '0 / 0';
+    if (!trade) {
+      detail.textContent = '当前图表没有可定位的成交';
+      return;
+    }
+    actions.setFocusTradeTime(trade.time);
+    const kind = document.createElement('strong');
+    kind.className = 'trade-' + trade.kind;
+    kind.textContent = marks[trade.kind].label;
+    const fields = [
+      `${trade.time.slice(0, 16)} 窗口截止`, `${money.format(trade.price)} 元 × ${trade.shares} 股`,
+      `成交后 ${trade.holdings} 股`,
+    ];
+    if (trade.kind === 'sell') {
+      if (exitLabels[trade.reason]) fields.push(exitLabels[trade.reason]);
+      fields.push(`扣费净盈亏 ${signed(trade.net)} 元`);
+    }
+    detail.replaceChildren(kind, ...fields.map(text => {
+      const span = document.createElement('span');
+      span.textContent = text;
+      return span;
+    }));
+    layer.setSelected(current);
+    if (reveal) {
+      const range = chart.timeScale().getVisibleRange();
+      if (!range || trade.candleTime < range.from || trade.candleTime > range.to) jumpTo();
+    }
+  }
+  previous.onclick = () => select(current - 1, true);
+  next.onclick = () => select(current + 1, true);
+  focus.onclick = jumpTo;
+  chart.subscribeClick(event => {
+    const hitBadge = event.point ? layer.pick(event.point) : null;
+    if (hitBadge) { select(hitBadge.index); return; }
+    const candidates = matches.map((trade, index) => ({ trade, index }))
+      .filter(({ trade }) => event.time === trade.candleTime);
+    if (!candidates.length) return;
+    const price = event.point ? candles.coordinateToPrice(event.point.y) : null;
+    const hit = price === null ? candidates[0] : candidates.reduce((left, right) =>
+      Math.abs(priceValue(left.trade.price) - price) <= Math.abs(priceValue(right.trade.price) - price) ? left : right);
+    select(hit.index);
+  });
+  select(current);
+}

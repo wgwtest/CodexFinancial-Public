@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node server.mjs",
     "test": "node --test test/*.test.mjs",
-    "replay": "node strategy/replay.mjs",
+    "check:deps": "node scripts/check-dependencies.mjs",
+    "replay": "node scripts/replay.mjs",
     "market:sync": "node scripts/sync-market.mjs"
   },
   "engines": {

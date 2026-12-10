@@ -1,0 +1,8 @@
+{
+  "schema": "InstrumentCatalog/v1",
+  "benchmark": { "symbol": "000001.SH", "name": "上证指数", "ticker": "sh.000001" },
+  "instruments": [
+    { "symbol": "002368.SZ", "name": "太极股份", "ticker": "sz.002368" },
+    { "symbol": "002415.SZ", "name": "海康威视", "ticker": "sz.002415" }
+  ]
+}

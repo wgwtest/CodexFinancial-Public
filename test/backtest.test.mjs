@@ -1,38 +1,59 @@
+// 回测链路测试：配置校验、规则可插拔、行情缓存回测与结果保存。
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { createServer } from '../server.mjs';
-import { digest, backtestStore } from '../lib/backtest-results.mjs';
-import { demoDays } from '../lib/demo.mjs';
-import { marketCatalog, instruments } from '../lib/market.mjs';
-import { prepareBacktestDays } from '../lib/backtest-data.mjs';
-import { defaultStrategy, replay, runReport } from '../strategy/replay.mjs';
-import { runCandidate } from '../strategy/engine.mjs';
-import { ladderRules } from '../strategy/ladder-rules.mjs';
+import { resolveBacktestInput, runBacktest, runBacktestReport, saveBacktestResult } from '../application/backtest-service.mjs';
+import { readInstrumentCatalog } from '../market/adapters/file-instrument-catalog.mjs';
+import { createMarketRepository } from '../market/adapters/file-market-repository.mjs';
+import { toBacktestInput } from '../market/adapters/backtest-input.mjs';
+import { demoDays, demoMarket } from '../market/adapters/synthetic-market.mjs';
+import { createBacktestRepository } from '../storage/backtest-repository.mjs';
+import { createSourceDigest } from '../storage/source-digest.mjs';
+import { createStrategyRepository } from '../storage/strategy-repository.mjs';
+import { digest } from '../shared/digest.mjs';
+import { validateStrategy } from '../strategy/backtest.mjs';
 
-test('参数拒绝拼错字段、非法选项和错误的撮合设置', () => {
-  const invalid = structuredClone(defaultStrategy);
-  invalid.parameters.betaMaxHlod = 1;
-  assert.throws(() => replay(demoDays, { strategy: invalid }), /未知参数 betaMaxHlod/);
-  delete invalid.parameters.betaMaxHlod;
-  invalid.profiles['32'].parameters.betaWeights[0] = -.1;
-  assert.throws(() => replay(demoDays, { strategy: invalid }), /profiles\.32\.parameters\.betaWeights/);
-  invalid.profiles['32'].parameters.betaWeights[0] = .12;
-  invalid.execution.delay = 9;
-  assert.throws(() => replay(demoDays, { strategy: invalid }), /execution\.delay/);
+const ROOT = new URL('../', import.meta.url);
+const defaultStrategy = validateStrategy(
+  createStrategyRepository(new URL('./strategy/config/b7-high.json', ROOT)).read());
+const input = resolveBacktestInput(demoMarket);
+const replay = (profileId, strategy = defaultStrategy) => runBacktest(input, { strategy, profileId });
+
+test('v2 配置按分组拒绝未知参数、非法值与错误的撮合设置', () => {
+  const unknown = structuredClone(defaultStrategy);
+  unknown.rules.betaMaxHlod = 1;
+  assert.throws(() => replay('32', unknown), /rules 中有未知参数 betaMaxHlod/);
+
+  const badWeight = structuredClone(defaultStrategy);
+  badWeight.profiles['32'].rules.betaWeights[0] = -.1;
+  assert.throws(() => replay('32', badWeight), /profiles\.32\.rules\.betaWeights/);
+
+  const badDelay = structuredClone(defaultStrategy);
+  badDelay.execution.delay = 9;
+  assert.throws(() => replay('32', badDelay), /execution\.delay/);
+
+  const crossGroup = structuredClone(defaultStrategy);
+  crossGroup.risk.betaWeights = [.1, .1, .1];
+  assert.throws(() => replay('32', crossGroup), /risk 中有未知参数 betaWeights/);
+
+  const legacy = { ...structuredClone(defaultStrategy), parameters: {} };
+  assert.throws(() => replay('32', legacy), /未知字段 parameters/);
 });
 
-test('替换交易规则可沿用撮合记账，原 B7-High 演示输出保持一致', () => {
-  const baseline = replay(demoDays);
+test('替换规则集合无需修改引擎，阶梯策略输出保持基线', () => {
+  const baseline = replay('32');
   assert.equal(digest(baseline.summary), '4b75f9329aecacc220fcfe903fb80b5cdcb87cf3c6f8da321115af496796dd6d');
   assert.equal(digest(baseline.trades), 'd198f6c52c60da76fe76ce9d90ac475d7ea2ee0a5529c638628307858b6c606b');
-  const noEntry = runCandidate(demoDays, { capital: baseline.summary.capital }, baseline.config, {
-    rules: { ...ladderRules, planBuy: () => null },
-  });
-  assert.equal(noEntry.trades.length, 0);
-  assert.equal(noEntry.summary.cash, baseline.summary.capital);
+
+  const hold = { schema: 'StrategyConfig/v2', id: 'Hold', version: '1', ruleSet: 'hold',
+    rules: {}, risk: {}, profiles: { '32': { capital: baseline.summary.capital } } };
+  const quiet = replay('32', hold);
+  assert.equal(quiet.trades.length, 0);
+  assert.equal(quiet.summary.cash, baseline.summary.capital);
+  assert.equal(quiet.summary.shares, 0);
 });
 
 function fixture(instrument) {
@@ -48,50 +69,56 @@ function fixture(instrument) {
 }
 
 test('行情缓存直接回测、保存、同口径对比和独立快照读取', async t => {
-  const directory = await mkdtemp(path.join(tmpdir(), 'financial-replay-pipeline-'));
+  const directory = await mkdtemp(path.join(tmpdir(), 'tradelab-replay-pipeline-'));
   const marketDir = path.join(directory, 'market');
   const backtestDir = path.join(directory, 'backtests');
   const dataDir = path.join(directory, 'personal');
   await mkdir(marketDir);
   t.after(() => rm(directory, { recursive: true, force: true }));
 
+  const catalog = readInstrumentCatalog(new URL('./market/config/instruments.json', ROOT));
+  const instruments = catalog.list();
   for (const instrument of instruments) {
     await writeFile(path.join(marketDir, instrument.symbol + '.json'), JSON.stringify(fixture(instrument)));
   }
   const symbol = instruments[0].symbol;
-  const market = marketCatalog(marketDir).get(symbol);
-  const days = prepareBacktestDays(market);
+  const markets = createMarketRepository({ directory: marketDir, catalog });
+  const market = markets.get(symbol);
+  const days = toBacktestInput(market).days;
   assert.equal(days[13].atrBefore, null);
   assert.ok(days[14].atrBefore > 0);
-  assert.throws(() => prepareBacktestDays({ ...market, actions: undefined }), /缺少公司行为/);
+  assert.throws(() => toBacktestInput({ ...market, actions: undefined }), /缺少公司行为/);
   const corrupt = structuredClone(market.days);
   corrupt[15].reference += 1;
-  assert.throws(() => prepareBacktestDays({ ...market, days: corrupt }), /除权参考价/);
+  assert.throws(() => toBacktestInput({ ...market, days: corrupt }), /除权参考价/);
   const incomplete = structuredClone(market.days);
   incomplete[18].b.pop();
-  assert.throws(() => prepareBacktestDays({ ...market, days: incomplete }), /窗口不完整/);
+  assert.throws(() => toBacktestInput({ ...market, days: incomplete }), /窗口不完整/);
 
-  const store = backtestStore(backtestDir);
-  const options = { book: '32', from: days[15].date, symbol, source: market.quote.source, strategy: defaultStrategy };
-  const first = runReport(days, options);
+  const repository = createBacktestRepository(backtestDir);
+  const sourceDigest = createSourceDigest(ROOT);
+  const options = { profileId: '32', from: days[15].date, symbol, source: market.quote.source, strategy: defaultStrategy };
+  const report = (strategy = defaultStrategy) => runBacktestReport(
+    { schema: 'BacktestInput/v1', symbol, days }, { ...options, strategy, sourceDigest });
+  const save = result => saveBacktestResult(repository, { ...result, market });
+
+  const first = report();
   assert.equal(first.report.input.executionResolution, '30分钟撮合');
   assert.ok(first.backtest.trades.length > 0);
-  const a = store.save(first.report, market, first.backtest);
+  const a = save(first);
   const variant = structuredClone(defaultStrategy);
   variant.version = '2';
-  variant.profiles['32'].parameters.betaWeights[0] = .13;
-  const second = runReport(days, { ...options, strategy: variant });
-  const b = store.save(second.report, market, second.backtest);
+  variant.profiles['32'].rules.betaWeights[0] = .13;
+  const b = save(report(variant));
   assert.notEqual(a.id, b.id);
   assert.equal(a.snapshot, b.snapshot);
   assert.equal(a.comparisonKey, b.comparisonKey);
 
   const otherFees = structuredClone(variant);
   otherFees.execution.commissionMin = 8;
-  const third = runReport(days, { ...options, strategy: otherFees });
-  const c = store.save(third.report, market, third.backtest);
+  const c = save(report(otherFees));
   assert.notEqual(a.comparisonKey, c.comparisonKey);
-  assert.equal(store.save(first.report, market, first.backtest).id, a.id);
+  assert.equal(save(first).id, a.id);
 
   const app = createServer({ dataDir, marketDir, backtestDir });
   await new Promise(resolve => app.listen(0, '127.0.0.1', resolve));
