@@ -1,0 +1,102 @@
+{
+  "schema": "MarketValidationManifest/v1",
+  "id": "baostock-taiji-hikvision-2026-12-09",
+  "source": "BaoStock",
+  "sourceUrl": "https://www.baostock.com/",
+  "timezone": "Asia/Shanghai",
+  "adjustment": "unadjusted",
+  "requestedDownload": {
+    "from": "2026-01-01",
+    "to": "2026-12-09"
+  },
+  "evaluation": {
+    "from": "2026-01-05",
+    "to": "2026-12-09",
+    "units": {
+      "price": "CNY",
+      "volume": "shares"
+    }
+  },
+  "inputHash": "SHA-256 of UTF-8 JSON.stringify of the normalized BacktestInput/v1 days array; covers warm-up and derived fields.",
+  "referenceStrategy": {
+    "id": "B7-High",
+    "version": "1",
+    "engineeringRevision": "15dc8f0"
+  },
+  "instruments": [
+    {
+      "symbol": "002368.SZ",
+      "name": "太极股份",
+      "firstCachedSession": "2025-11-03",
+      "lastCachedSession": "2026-12-09",
+      "cachedSessions": 269,
+      "cachedBars30m": 2152,
+      "evaluationSessions": 226,
+      "corporateActionCount": 0,
+      "inputSha256": "762c422d89567fe57d7289943b0ebe41b4423c6a4a3eb1c72b3849bf76b16169",
+      "outcomes": [
+        {
+          "profile": "32",
+          "initialCash": 78784,
+          "executedTrades": 20,
+          "liquidationNet": 2618.95,
+          "maxDrawdownPct": 6.86,
+          "maxDeployed": 23077.23,
+          "executionResolution": "30分钟撮合",
+          "engineSha256": "9e4e46aaa57f2db5a4d486b079f2aae03d7222c8a47dbcf3ab68f5d17527635f",
+          "rulesSha256": "0643390d80f7071503af7439c8abf4f6600b9f40a0cbb32df93d085267334c3e",
+          "tradesSha256": "d8314d0b22cc42b89344f726f2725f274098d29a2e06cbb174caf34c85a91ba1"
+        },
+        {
+          "profile": "64",
+          "initialCash": 157568,
+          "executedTrades": 20,
+          "liquidationNet": 4501.69,
+          "maxDrawdownPct": 6.97,
+          "maxDeployed": 48309.97,
+          "executionResolution": "30分钟撮合",
+          "engineSha256": "9e4e46aaa57f2db5a4d486b079f2aae03d7222c8a47dbcf3ab68f5d17527635f",
+          "rulesSha256": "0643390d80f7071503af7439c8abf4f6600b9f40a0cbb32df93d085267334c3e",
+          "tradesSha256": "7d93c36be7bb19693c679aa3c6af57b90b2311855412b5eb3ba724688e56d305"
+        }
+      ]
+    },
+    {
+      "symbol": "002415.SZ",
+      "name": "海康威视",
+      "firstCachedSession": "2025-11-03",
+      "lastCachedSession": "2026-12-09",
+      "cachedSessions": 269,
+      "cachedBars30m": 2152,
+      "evaluationSessions": 226,
+      "corporateActionCount": 2,
+      "inputSha256": "91e17fb852c2b1f93147b0e53812208c96ac87a6dd8e79660bc4db7f5b8744e4",
+      "outcomes": [
+        {
+          "profile": "32",
+          "initialCash": 78784,
+          "executedTrades": 15,
+          "liquidationNet": 3535.82,
+          "maxDrawdownPct": 1.48,
+          "maxDeployed": 23183.23,
+          "executionResolution": "30分钟撮合",
+          "engineSha256": "9e4e46aaa57f2db5a4d486b079f2aae03d7222c8a47dbcf3ab68f5d17527635f",
+          "rulesSha256": "0643390d80f7071503af7439c8abf4f6600b9f40a0cbb32df93d085267334c3e",
+          "tradesSha256": "bc49c7f251916d21f68723de5b8e8b8227fe307555829c9d5640d9c11f2343b2"
+        },
+        {
+          "profile": "64",
+          "initialCash": 157568,
+          "executedTrades": 15,
+          "liquidationNet": 7518.42,
+          "maxDrawdownPct": 1.56,
+          "maxDeployed": 49605.37,
+          "executionResolution": "30分钟撮合",
+          "engineSha256": "9e4e46aaa57f2db5a4d486b079f2aae03d7222c8a47dbcf3ab68f5d17527635f",
+          "rulesSha256": "0643390d80f7071503af7439c8abf4f6600b9f40a0cbb32df93d085267334c3e",
+          "tradesSha256": "88748d15a64ea59bf346730489fad30a88a481a4599d9f00a300339af2618ac9"
+        }
+      ]
+    }
+  ]
+}

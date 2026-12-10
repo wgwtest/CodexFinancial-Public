@@ -8,7 +8,8 @@
     "test": "node --test test/*.test.mjs",
     "check:deps": "node scripts/check-dependencies.mjs",
     "replay": "node scripts/replay.mjs",
-    "market:sync": "node scripts/sync-market.mjs"
+    "market:sync": "node scripts/sync-market.mjs",
+    "market:verify": "node scripts/verify-market.mjs"
   },
   "engines": {
     "node": ">=22.2"
