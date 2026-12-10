@@ -43,6 +43,21 @@ npm run replay -- --demo 32
 npm run replay -- path/to/days.json 64 2026-01-05 2026-12-08
 ```
 
+### 调参和版本对比
+
+默认参数在 [strategy/b7-high.json](strategy/b7-high.json)。复制一份配置，改 `version` 并保存为新文件。同一套引擎即可重跑。配置可以放在项目目录外。
+
+- `parameters`：入场、加仓、退出和风控规则。
+- `profiles`：资金情景。各情景的 `capital` 是本金，`parameters.betaWeights` 第一个数是首仓比例，其余依次为补仓比例。情景参数可以覆盖通用策略参数，同名数组会整组替换。
+- `execution`：撮合延迟、滑点、最低佣金和历史税费口径。对比策略时保持这些设置一致。
+
+```sh
+npm run replay -- --config ./b7-v2.json --demo 32
+npm run replay -- --config ./b7-v2.json path/to/days.json 64 2026-01-05 2026-12-08
+```
+
+结果带策略 ID、版本、资金情景和实际生效参数，便于复算。更换参数沿用现有引擎，添加引擎未实现的交易规则需要扩展代码。
+
 自带回测数据应为按日期正序排列的 JSON 数组。可导出合成示例查看完整输入结构。
 
 ```sh

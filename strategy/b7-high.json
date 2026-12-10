@@ -1,44 +1,69 @@
 {
-  "entryRule": "intraday_dip",
-  "takeATR": 0.5,
-  "tailDays": 3,
-  "exitStyle": "trail",
-  "trailATR": 1.25,
-  "protectPrincipal": true,
-  "accountRiskCash": 2400,
-  "entryGate": "no_shock",
-  "alwaysCheckShock": true,
-  "betaEntry": "priorBand",
-  "betaBandType": "simple",
-  "betaRegime": "none",
-  "betaDepthATR": 0.95,
-  "betaSlots": [
-    0,
-    3
-  ],
-  "betaRestBars": 4,
-  "betaWeights": [
-    0.1,
-    0.145,
-    0.19
-  ],
-  "betaMaxExposure": 0.44,
-  "betaCycleBudget": 0.078,
-  "betaStopPct": 0.11,
-  "betaMaxHold": 56,
-  "betaExit": "trail",
-  "betaTakeATR": 1,
-  "betaTakePct": 0.017,
-  "betaTailDays": 24,
-  "betaTrailATR": 1.65,
-  "betaAddMode": "dip",
-  "betaAddPct": 0.04,
-  "betaAddATR": 1.4,
-  "betaRestIntrabar": true,
-  "betaProtectTail": true,
-  "betaExecutionPriority": "buy_windows",
-  "betaTargetFadeDays": 40,
-  "betaVolTarget": 0.04,
-  "betaAddDeadline": 16,
-  "betaPriceCage": true
+  "id": "B7-High",
+  "version": "1",
+  "parameters": {
+    "betaEntry": "priorBand",
+    "betaBandType": "simple",
+    "betaRegime": "none",
+    "betaDepthATR": 0.95,
+    "betaSlots": [
+      0,
+      3
+    ],
+    "betaRestBars": 4,
+    "betaMaxExposure": 0.44,
+    "betaCycleBudget": 0.078,
+    "betaStopPct": 0.11,
+    "betaMaxHold": 56,
+    "betaExit": "trail",
+    "betaTakeATR": 1,
+    "betaTakePct": 0.017,
+    "betaTailDays": 24,
+    "betaTrailATR": 1.65,
+    "betaAddMode": "dip",
+    "betaAddPct": 0.04,
+    "betaAddATR": 1.4,
+    "betaRestIntrabar": true,
+    "betaProtectTail": true,
+    "betaExecutionPriority": "buy_windows",
+    "betaTargetFadeDays": 40,
+    "betaVolTarget": 0.04,
+    "betaAddDeadline": 16,
+    "betaPriceCage": true
+  },
+  "execution": {
+    "strictFill": true,
+    "delay": 1,
+    "slip": 0.03,
+    "penetration": 0.02,
+    "fixedExitFill": true,
+    "roundFees": true,
+    "fineExecution": true,
+    "commissionMin": 5,
+    "commissionRate": 0.0003,
+    "historicalStampTax": true,
+    "historicalTransferFee": true
+  },
+  "profiles": {
+    "32": {
+      "capital": 78784,
+      "parameters": {
+        "betaWeights": [
+          0.115,
+          0.145,
+          0.19
+        ]
+      }
+    },
+    "64": {
+      "capital": 157568,
+      "parameters": {
+        "betaWeights": [
+          0.1075,
+          0.145,
+          0.19
+        ]
+      }
+    }
+  }
 }

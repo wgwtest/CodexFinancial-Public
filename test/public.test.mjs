@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { createServer } from '../server.mjs';
 import { demoDays } from '../lib/demo.mjs';
-import { replay } from '../strategy/replay.mjs';
+import { defaultStrategy, replay } from '../strategy/replay.mjs';
 
 test('公开数据支持页面、模型对比、K线和成交回放', async t => {
   const dataDir = await mkdtemp(path.join(tmpdir(), 'financial-public-'));
@@ -71,4 +73,28 @@ test('两个资金情景可重复运行，成交满足 T+1 与现金约束', () 
       assert.ok(trade.stamp.slice(0, 10) > trade.lastBuyDate);
     }
   }
+});
+
+test('独立策略配置可修改首仓、资金情景和撮合设置', async t => {
+  const dataDir = await mkdtemp(path.join(tmpdir(), 'financial-strategy-'));
+  t.after(() => rm(dataDir, { recursive: true, force: true }));
+  const file = path.join(dataDir, 'b7-v2.json');
+  const baseline = replay(demoDays, { book: '32' });
+  const variant = structuredClone(defaultStrategy);
+  variant.version = '2';
+  variant.execution.commissionMin = 7;
+  variant.profiles = { research: { capital: baseline.summary.capital,
+    parameters: { betaWeights: [.13, .145, .19] } } };
+  await writeFile(file, JSON.stringify(variant));
+
+  const cli = fileURLToPath(new URL('../strategy/replay.mjs', import.meta.url));
+  const output = execFileSync(process.execPath, [cli, '--config', file, '--demo'], { encoding: 'utf8' });
+  const report = JSON.parse(output);
+  assert.deepEqual(report.strategy, { id: 'B7-High', version: '2', profile: 'research' });
+  assert.deepEqual(report.config.betaWeights, [.13, .145, .19]);
+  assert.equal(report.config.commissionMin, 7);
+  assert.equal(report.summary.capital, baseline.summary.capital);
+  assert.notEqual(report.trades[0].qty, baseline.trades[0].qty);
+  assert.notEqual(report.trades[0].fee, baseline.trades[0].fee);
+  assert.equal(baseline.config.betaWeights[0], .115);
 });
