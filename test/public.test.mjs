@@ -23,7 +23,7 @@ test('公开数据支持页面、模型对比、K线和成交回放', async t =>
     assert.equal(response.status, 200, route);
     return response.json();
   };
-  assert.match(await (await fetch(url)).text(), /公开演示/);
+  assert.match(await (await fetch(url)).text(), /TradeLab · 短期交易策略工具/);
   const boot = await get('/api/bootstrap');
   assert.match(boot.quote.source, /合成/);
   assert.equal(boot.quote.live, false);

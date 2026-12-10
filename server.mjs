@@ -25,7 +25,7 @@ export function createServer({dataDir=personalDirectory,marketDir=marketDirector
    const u=new URL(req.url,'http://127.0.0.1');
    let market,events;
    if(u.pathname.startsWith('/api/')){
-    if(!/^(127\.0\.0\.1|localhost)(:\d+)?$/i.test(req.headers.host??''))return reply(res,403,{error:'研究接口仅供本机界面访问'});
+    if(!/^(127\.0\.0\.1|localhost)(:\d+)?$/i.test(req.headers.host??''))return reply(res,403,{error:'交易策略接口仅供本机界面访问'});
     const symbol=u.searchParams.get('symbol')??'DEMO';
     market=markets.get(symbol);
     if(!market)return reply(res,404,{error:'此证券尚无本机行情缓存。请先运行 npm run market:sync。'});
@@ -99,7 +99,7 @@ export function createServer({dataDir=personalDirectory,marketDir=marketDirector
    }
    if(req.method==='POST'&&u.pathname==='/api/predict')return reply(res,409,{error:'原型尚未接入在线模型推理，未生成预测'});
    if(req.method==='GET'&&u.pathname==='/api/export'){
-    const es=events();return reply(res,200,{exportedAt:new Date().toISOString(),contract:forecastContract,events:es},{'Content-Disposition':'attachment; filename="taiji-research-records.json"'});
+    const es=events();return reply(res,200,{exportedAt:new Date().toISOString(),contract:forecastContract,events:es},{'Content-Disposition':'attachment; filename="tradelab-trading-records.json"'});
    }
    if(req.method==='GET'&&u.pathname==='/vendor/charts.mjs'){
     res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'public, max-age=3600'});
@@ -114,5 +114,5 @@ export function createServer({dataDir=personalDirectory,marketDir=marketDirector
  });
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
- const port=Number(process.env.PORT??8787),server=createServer();server.listen(port,'127.0.0.1',()=>console.log(`太极研究台（公开演示） http://127.0.0.1:${port} · 仅本机 · Ctrl+C停止`));
+ const port=Number(process.env.PORT??8787),server=createServer();server.listen(port,'127.0.0.1',()=>console.log(`TradeLab 短期交易策略工具 http://127.0.0.1:${port} · 仅本机 · Ctrl+C停止`));
 }

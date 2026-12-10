@@ -9,7 +9,7 @@ import { instruments } from '../lib/market.mjs';
 import { openPersonalStore } from '../lib/storage.mjs';
 
 test('行情文件和个人记录分开，人工记录按证券隔离', async t => {
-  const base = await mkdtemp(path.join(tmpdir(), 'codexfinancial-separation-'));
+  const base = await mkdtemp(path.join(tmpdir(), 'tradelab-separation-'));
   const dataDir = path.join(base, 'personal');
   const marketDir = path.join(base, 'market');
   await mkdir(marketDir);
@@ -63,7 +63,7 @@ test('行情文件和个人记录分开，人工记录按证券隔离', async t 
 });
 
 test('个人目录与行情缓存和仓库隔离，旧记录迁移不覆盖已有记录', async t => {
-  const base = await mkdtemp(path.join(tmpdir(), 'codexfinancial-private-'));
+  const base = await mkdtemp(path.join(tmpdir(), 'tradelab-private-'));
   t.after(() => rm(base, { recursive: true, force: true }));
   const legacy = path.join(base, 'legacy.jsonl');
   const personal = path.join(base, 'personal');
