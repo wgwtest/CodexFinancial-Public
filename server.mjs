@@ -4,41 +4,58 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {jsonl,dateTime,readData,summary,number} from './lib/data.mjs';
-import {demoCandles,demoQuote,snapshotDate,schedule} from './lib/demo.mjs';
+import {schedule} from './lib/models.mjs';
+import {marketCatalog} from './lib/market.mjs';
+import {marketDirectory,personalDirectory,openPersonalStore} from './lib/storage.mjs';
 import {demoStrategy} from './lib/demo-strategy.mjs';
 import {methods,forecastContract} from './lib/methods.mjs';
 import {experimentCatalog,experimentView} from './lib/experiments.mjs';
 const ROOT=path.dirname(fileURLToPath(import.meta.url));
-export function createServer({dataDir=process.env.CODEXFINANCIAL_DATA_DIR??path.join(ROOT,'data')}={}){
- fs.mkdirSync(dataDir,{recursive:true});const store=path.join(dataDir,'records.jsonl');
- const events=()=>jsonl(store),append=e=>fs.appendFileSync(store,JSON.stringify(e)+'\n');
+export function createServer({dataDir=personalDirectory,marketDir=marketDirectory}={}){
+ const legacy=dataDir===personalDirectory?path.join(ROOT,'data','records.jsonl'):undefined;
+ const store=openPersonalStore(dataDir,marketDir,legacy);
+ const markets=marketCatalog(marketDir);
+ const append=e=>fs.appendFileSync(store,JSON.stringify(e)+'\n',{mode:0o600});
  const reply=(res,status,data,extra={})=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store',...extra});res.end(JSON.stringify(data));};
  return http.createServer(async(req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','same-origin');
   res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'self'");
   try{
    const u=new URL(req.url,'http://127.0.0.1');
+   let market,events;
+   if(u.pathname.startsWith('/api/')){
+    if(!/^(127\.0\.0\.1|localhost)(:\d+)?$/i.test(req.headers.host??''))return reply(res,403,{error:'研究接口仅供本机界面访问'});
+    const symbol=u.searchParams.get('symbol')??'DEMO';
+    market=markets.get(symbol);
+    if(!market)return reply(res,404,{error:'此证券尚无本机行情缓存。请先运行 npm run market:sync。'});
+    events=()=>{
+     const all=jsonl(store);
+     const ids=new Set(all.filter(e=>e.type==='forecast'&&(e.symbol??'DEMO')===symbol).map(e=>e.id));
+     return all.filter(e=>e.type==='forecast'?ids.has(e.id):e.type==='evaluation'&&ids.has(e.forecastId));
+    };
+   }
    if(req.method==='GET'&&u.pathname==='/api/bootstrap'){
-    return reply(res,200,{symbol:'DEMO',name:'太极研究台 · 公开演示',strategyReplay:true,timezone:'Asia/Shanghai',snapshotDate,quote:demoQuote,methods,contract:forecastContract,schedule});
+    const {symbol,name,firstDate,snapshotDate,quote,synthetic}=market;
+    return reply(res,200,{symbol,name,firstDate,snapshotDate,quote,synthetic,strategyReplay:synthetic,instruments:markets.list(),timezone:'Asia/Shanghai',methods,contract:forecastContract,schedule});
    }
    if(req.method==='GET'&&u.pathname==='/api/forecasts'){
     const dataset=u.searchParams.get('dataset')??'replay';if(!['replay','records'].includes(dataset))return reply(res,400,{error:'未知数据集'});
-    let rows=dataset==='records'?readData(events()).records:experimentView(events()).rows;const date=u.searchParams.get('date'),method=u.searchParams.get('method');
+    let rows=dataset==='records'?readData(events()).records:experimentView([],market).rows;const date=u.searchParams.get('date'),method=u.searchParams.get('method');
     if(date)rows=rows.filter(r=>r.origin.startsWith(date));if(method)rows=rows.filter(r=>r.method===method);
     return reply(res,200,{rows,summary:summary(rows)});
    }
-   if(req.method==='GET'&&u.pathname==='/api/experiments')return reply(res,200,{experiments:experimentCatalog(events())});
+   if(req.method==='GET'&&u.pathname==='/api/experiments')return reply(res,200,{experiments:experimentCatalog(events(),market)});
    if(req.method==='GET'&&u.pathname==='/api/experiment'){
-    const from=u.searchParams.get('from')??'2026-01-01',to=u.searchParams.get('to')??snapshotDate;
+    const from=u.searchParams.get('from')??market.firstDate,to=u.searchParams.get('to')??market.snapshotDate;
     if(!/^\d{4}-\d{2}-\d{2}$/.test(from)||!/^\d{4}-\d{2}-\d{2}$/.test(to)||from>to)return reply(res,400,{error:'请选择有效起止日期'});
-    try{return reply(res,200,experimentView(events(),{experiment:u.searchParams.get('experiment')??'five-hour',method:u.searchParams.get('method')??undefined,from,to,matched:u.searchParams.get('matched')!=='0'}));}catch(e){return reply(res,400,{error:e.message});}
+    try{return reply(res,200,experimentView(events(),market,{experiment:u.searchParams.get('experiment')??'five-hour',method:u.searchParams.get('method')??undefined,from,to,matched:u.searchParams.get('matched')!=='0'}));}catch(e){return reply(res,400,{error:e.message});}
    }
-   if(req.method==='GET'&&u.pathname==='/api/strategy-trades')return reply(res,200,demoStrategy);
+   if(req.method==='GET'&&u.pathname==='/api/strategy-trades')return market.synthetic?reply(res,200,demoStrategy):reply(res,404,{error:'该证券未加载策略回放。'});
    if(req.method==='GET'&&u.pathname==='/api/candles'){
-    const frame=u.searchParams.get('timeframe')??'1h',until=u.searchParams.get('until')??snapshotDate,from=u.searchParams.get('from');
+    const frame=u.searchParams.get('timeframe')??'1h',until=u.searchParams.get('until')??market.snapshotDate,from=u.searchParams.get('from');
     const validDate=/^\d{4}-\d{2}-\d{2}$/;
     if(!['1d','1h','30m'].includes(frame)||!validDate.test(until)||(from&&(!validDate.test(from)||from>until)))return reply(res,400,{error:'无效K线周期或日期'});
-    return reply(res,200,demoCandles(frame,from,until));
+    return reply(res,200,market.candles(frame,from,until));
    }
    if(req.method==='POST'&&['/api/records','/api/evaluations'].includes(u.pathname)){
     if(req.headers.origin&&req.headers.origin!==`http://${req.headers.host}`)return reply(res,403,{error:'仅接受本地界面的同源请求'});
@@ -60,7 +77,7 @@ export function createServer({dataDir=process.env.CODEXFINANCIAL_DATA_DIR??path.
     const point=number(body.point),low=number(body.low),high=number(body.high);
     if((point!==null&&point<=0)||(low===null)!==(high===null)||(low!==null&&(low<=0||high<low)))return reply(res,400,{error:'终点价和区间格式不正确'});
     if(typeof body.basis!=='string'||!body.basis.trim()||body.basis.length>4000||typeof body.source!=='string'||!body.source.trim())return reply(res,400,{error:'请填写判断依据和输入数据来源'});
-    const e={type:'forecast',id:crypto.randomUUID(),method:'manual',origin,target,baseline:body.baseline,direction:body.direction,point,low,high,basis:[body.basis.trim()],inputSource:body.source.slice(0,500),recordedAt:new Date().toISOString(),retrospective:target<=now,actual:null};append(e);return reply(res,201,e);
+    const e={type:'forecast',id:crypto.randomUUID(),method:'manual',symbol:market.symbol,origin,target,baseline:body.baseline,direction:body.direction,point,low,high,basis:[body.basis.trim()],inputSource:body.source.slice(0,500),recordedAt:new Date().toISOString(),retrospective:target<=now,actual:null};append(e);return reply(res,201,e);
    }
    if(req.method==='POST'&&u.pathname==='/api/predict')return reply(res,409,{error:'原型尚未接入在线模型推理，未生成预测'});
    if(req.method==='GET'&&u.pathname==='/api/export'){

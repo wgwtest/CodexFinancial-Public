@@ -6,3 +6,8 @@ data/
 *.pem
 *.key
 .playwright-cli/
+records.jsonl
+account_state.json
+forecast_log.jsonl
+decisions.jsonl
+sample-input.json

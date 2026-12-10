@@ -6,10 +6,11 @@
   "scripts": {
     "start": "node server.mjs",
     "test": "node --test test/*.test.mjs",
-    "replay": "node strategy/replay.mjs"
+    "replay": "node strategy/replay.mjs",
+    "market:sync": "node scripts/sync-market.mjs"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=22.2"
   },
   "dependencies": {
     "lightweight-charts": "5.3.0"

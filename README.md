@@ -1,19 +1,37 @@
 # CodexFinancial 公开版
 
-太极股份研究台的独立公开版。页面提供 K 线、大盘和板块对照、模型切换与评分，以及 B7-High 阶梯补仓策略的买卖点回放。
+太极股份研究台的独立公开版。可查看太极股份（002368.SZ）、海康威视（002415.SZ）的历史 K 线、切换模型并比较同一窗口的成绩。内置合成行情可展示 B7-High 阶梯补仓策略的买卖点回放。
+
+## 代码、行情、个人记录
+
+| 内容 | 位置 |
+| --- | --- |
+| 工程代码、配置、数据接口、策略文档 | 公开 GitHub 仓库 |
+| 太极、海康和上证历史行情 | 本机应用数据目录下的 `CodexFinancial/market/`，由下载命令从 BaoStock 获取 |
+| 手工预测和到期评价 | 本机应用数据目录下的 `CodexFinancial/personal/records.jsonl`，按证券查询与导出 |
+
+Windows 的应用数据目录为 `%LOCALAPPDATA%`，Linux 和 macOS 默认使用 `~/.local/share`。可用 `CODEXFINANCIAL_MARKET_DIR` 和 `CODEXFINANCIAL_PERSONAL_DIR` 指定两个不同的目录。服务拒绝把个人记录放到 Git 仓库内或行情目录下。本机应用没有向远端同步个人记录的功能。若旧公开版的 `data/records.jsonl` 存在，首次启动会把它复制至新目录，保留原文件和已有新记录。
 
 ## 本地启动
 
-需要 Node.js 22 或更高版本。
+需要 Node.js 22.2 或更高版本。
 
 ```sh
 npm ci
 npm start
 ```
 
-打开 [研究台](http://127.0.0.1:8787/) 或 [B7-High 32 手资金情景](http://127.0.0.1:8787/?strategy=32)。页面使用程序生成的虚构行情，可离线生成数据。它用同一组合成行情展示不变价、动量、均值回归三种方法的方向准确率和价格误差。页面的预测成绩和回测收益仅说明演示流程。
+打开 [本地研究台](http://127.0.0.1:8787/)。无需下载即可用合成数据试用界面。
 
-手工录入的预测与到期评价写在本机的 `data/records.jsonl`，可从预测详情导出。
+```sh
+npm run market:sync
+# 也可以指定首尾日期，末日须早于北京时间当天
+npm run market:sync -- 2026-01-01 2026-12-09
+```
+
+下载完成后刷新页面，用页头下拉框切换证券。可直接打开 [太极股份](http://127.0.0.1:8787/?symbol=002368.SZ)或[海康威视](http://127.0.0.1:8787/?symbol=002415.SZ)。行情为不复权历史数据，按北京时间标明最后一根 K 线的时刻。下载股票日线和 30 分钟线，小时线从相邻两根 30 分钟线聚合。上证对照目前提供日线。真实行情模式缺少的指数、板块或策略成交保留为空，合成示例独立显示。数据来源见 [BaoStock](https://pypi.org/project/baostock/)。
+
+每次同步为指定区间生成两份独立缓存。成功校验后才替换对应股票文件。GitHub 提供下载工具与格式，行情由使用者自行获取。公开版提供不变价、动量、均值回归三种基线的历史评分，成绩只描述所选区间。
 
 ## B7-High 回测
 
@@ -25,12 +43,10 @@ npm run replay -- --demo 32
 npm run replay -- path/to/days.json 64 2026-01-05 2026-12-08
 ```
 
-自带数据应为按日期正序排列的 JSON 数组。可先用下列命令导出示例，查看完整输入结构。
+自带回测数据应为按日期正序排列的 JSON 数组。可导出合成示例查看完整输入结构。
 
 ```sh
 node --input-type=module -e "import {writeFileSync} from 'node:fs'; import {demoDays} from './lib/demo.mjs'; writeFileSync('sample-input.json', JSON.stringify(demoDays))"
 ```
 
-每个交易日有 `date`、`open`、`close`、`reference`（前收或除权参考价）、`atrBefore`（基于已完成交易日的 ATR）和八根依次排列的 30 分钟 `b`。每根记录包括 `stamp`（北京时间结束时刻）、`o/h/l/c/v`（元、股），可在 `fine` 提供同口径的五分钟记录。需要处理公司行为时，可传入 `dividend`、`splitRatio`，以及停牌标识 `noTrade`。历史复算需要自行提供相同的行情、预热区间和公司行为数据。
-
-公开快照包含应用代码、演示生成器、策略文档和回测引擎。历史行情档案、私有预测及实盘账户资料留在原工作区。
+每个交易日包括 `date`、`open`、`close`、`reference`（前收或除权参考价）、`atrBefore`（基于已完成交易日的 ATR）和八根依次排列的 30 分钟 `b`。每根记录包括 `stamp`（北京时间结束时刻）、`o/h/l/c/v`（元、股），可在 `fine` 提供同口径五分钟记录。需要处理公司行为时，可传入 `dividend`、`splitRatio` 和停牌标识 `noTrade`。历史复算需要提供相同的行情、预热区间和公司行为数据。公开下载的原始行情缓存与回测输入格式各自独立。
