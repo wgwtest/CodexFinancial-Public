@@ -115,7 +115,7 @@ function historical(session, ticker, fields, from, to, frequency) {
   return records(session, '95', ['query_history_k_data_plus', ticker, fields, from, to, frequency, '3']);
 }
 async function corporateActions(session, ticker, from, to) {
-  const actions = [];
+  const actions = new Map();
   for (let year = Number(from.slice(0, 4)); year <= Number(to.slice(0, 4)); year++) {
     const rows = await records(session, '13', ['query_dividend_data', ticker, String(year), 'operate']);
     for (const row of rows) {
@@ -124,11 +124,20 @@ async function corporateActions(session, ticker, from, to) {
       const cash = Number(row[9] || 0), bonusShares = Number(row[11] || 0), reserveShares = Number(row[13] || 0);
       assert.equal(row[0], ticker);
       assert([cash, bonusShares, reserveShares].every(x => Number.isFinite(x) && x >= 0), '分红送转字段无效');
-      if (cash || bonusShares || reserveShares) actions.push({ date, dividend: cash, splitRatio: 1 + bonusShares + reserveShares });
+      if (!cash && !bonusShares && !reserveShares) continue;
+      const action = { date, dividend: cash, splitRatio: 1 + bonusShares + reserveShares };
+      // 数据源偶尔把同一笔分红返回多次（公告日期字段不同，除权日与金额相同）；相同则合并，冲突则拒绝。
+      const previous = actions.get(date);
+      if (previous) {
+        assert.equal(previous.dividend, action.dividend, date + ' 的分红金额互相冲突');
+        assert.equal(previous.splitRatio, action.splitRatio, date + ' 的送转比例互相冲突');
+        continue;
+      }
+      actions.set(date, action);
     }
     await pause(150);
   }
-  return actions;
+  return [...actions.values()];
 }
 
 /** 会话中途断开时整体重试一次，避免拉取到一半就放弃。 */

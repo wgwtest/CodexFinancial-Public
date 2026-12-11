@@ -5,6 +5,22 @@
     { "symbol": "002368.SZ", "name": "太极股份", "ticker": "sz.002368" },
     { "symbol": "002415.SZ", "name": "海康威视", "ticker": "sz.002415" },
     { "symbol": "300378.SZ", "name": "鼎捷数智", "ticker": "sz.300378" },
-    { "symbol": "002649.SZ", "name": "博彦科技", "ticker": "sz.002649" }
+    { "symbol": "002649.SZ", "name": "博彦科技", "ticker": "sz.002649" },
+    { "symbol": "300308.SZ", "name": "中际旭创", "ticker": "sz.300308" },
+    { "symbol": "603986.SH", "name": "兆易创新", "ticker": "sh.603986" },
+    { "symbol": "601138.SH", "name": "工业富联", "ticker": "sh.601138" },
+    { "symbol": "601899.SH", "name": "紫金矿业", "ticker": "sh.601899" },
+    { "symbol": "002202.SZ", "name": "金风科技", "ticker": "sz.002202" },
+    { "symbol": "600036.SH", "name": "招商银行", "ticker": "sh.600036" },
+    { "symbol": "002475.SZ", "name": "立讯精密", "ticker": "sz.002475" },
+    { "symbol": "000725.SZ", "name": "京东方A", "ticker": "sz.000725" },
+    { "symbol": "000977.SZ", "name": "浪潮信息", "ticker": "sz.000977" },
+    { "symbol": "600030.SH", "name": "中信证券", "ticker": "sh.600030" },
+    { "symbol": "002241.SZ", "name": "歌尔股份", "ticker": "sz.002241" },
+    { "symbol": "300418.SZ", "name": "昆仑万维", "ticker": "sz.300418" },
+    { "symbol": "300059.SZ", "name": "东方财富", "ticker": "sz.300059" },
+    { "symbol": "601012.SH", "name": "隆基绿能", "ticker": "sh.601012" },
+    { "symbol": "601933.SH", "name": "永辉超市", "ticker": "sh.601933" },
+    { "symbol": "601127.SH", "name": "赛力斯", "ticker": "sh.601127" }
   ]
 }
