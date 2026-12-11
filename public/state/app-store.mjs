@@ -31,6 +31,9 @@ export function createAppStore(initial) {
       }, { silent: true });
     },
 
+    /** 写入策略方案目录。 */
+    applySchemes(schemes) { patch({ schemes }, { silent: true }); },
+
     /** 写入预测分析结果与对应 K 线。 */
     applyAnalysis(analysis, candles) {
       patch({
@@ -54,6 +57,15 @@ export function createAppStore(initial) {
     selectStrategyView(id) {
       patch({
         strategyView: id,
+        timeframe: !state.strategyView && id ? '1d' : state.timeframe,
+        focusTradeTime: null,
+      }, { reload: true });
+    },
+
+    /** 从方案页直接打开某个已保存回放。 */
+    openRun(id) {
+      patch({
+        page: 'overview', strategyView: id,
         timeframe: !state.strategyView && id ? '1d' : state.timeframe,
         focusTradeTime: null,
       }, { reload: true });

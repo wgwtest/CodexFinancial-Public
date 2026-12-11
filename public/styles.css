@@ -16,3 +16,24 @@
 @media(max-width:1100px){.quote-strip{flex-wrap:wrap}.quote-source{display:block;width:100%;margin-left:0;text-align:left}.quote-source br{display:none}.quote-source .badge{margin-right:8px}}
 
 .chart-latest-price{display:flex;align-items:baseline;flex-wrap:wrap;gap:7px;padding:4px 12px;color:#203f34;font-size:12px}.chart-latest-price strong{font:700 21px Consolas,monospace;color:#153c60}.chart-latest-price small{font-size:10px;color:#66746b}
+
+/* 方案清单：只读目录，每张卡片是一个配置文件及其已保存回放。 */
+.scheme-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.scheme-card{padding:22px}
+.scheme-top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px}
+.scheme-file{font:11px Consolas,monospace;color:#abb39e}
+.scheme-card h2{font-size:19px;margin:0 0 6px;font-family:Georgia,"STSong",serif}
+.scheme-profiles{list-style:none;margin:14px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.scheme-profiles li{display:flex;gap:8px;border:1px solid var(--line);border-radius:5px;padding:5px 9px;font-size:10px;color:#7e877a}
+.scheme-profiles b{font-weight:600;color:var(--ink)}
+.scheme-error{margin:12px 0 0;font-size:11px;line-height:1.8;color:#a6683c}
+.scheme-runs{margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
+.scheme-runs-label{display:block;font-size:10px;color:#8b9483;margin-bottom:8px}
+.scheme-runs ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.scheme-run{width:100%;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;border:1px solid var(--line);background:#fafbf5;border-radius:6px;padding:9px 11px;font-size:11px;color:#748369;text-align:left}
+.scheme-run:hover{background:#eef2e4}
+.scheme-run b{color:var(--ink);font-weight:600}
+.scheme-run-scope{font:10px Consolas,monospace;color:#93a083}
+.scheme-run-result{margin-left:auto}
+.scheme-empty{margin:16px 0 0;border-top:1px solid var(--line);padding-top:12px;font-size:10px;color:#92988d}
+@media(max-width:1100px){.scheme-grid{grid-template-columns:1fr}}

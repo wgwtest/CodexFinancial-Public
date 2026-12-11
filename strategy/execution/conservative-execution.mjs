@@ -20,6 +20,12 @@ export const defaults = {
   betaMaxParticipation: .02,
 };
 
+/**
+ * 策略时点参数：决定何时下单，属于策略选择而不是撮合口径。
+ * 其余撮合参数（费用、滑点、参与率、价格笼子、成交严格性）共同构成可比较口径。
+ */
+export const timingParameters = ['delay'];
+
 /** 当日费用模型：佣金、过户费与卖出印花税，按历史费率切换。 */
 function feeModel(config, date) {
   const stampDuty = config.historicalStampTax && date < '2023-08-28' ? .001 : .0005;
@@ -106,6 +112,7 @@ export const conservativeExecution = {
   schema: EXECUTION_SCHEMA,
   parameters,
   defaults,
+  timingParameters,
   feeModel,
   accepts,
   tryFill,

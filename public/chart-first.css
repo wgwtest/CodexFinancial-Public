@@ -47,3 +47,10 @@
  .trade-replay-view .market-toolbar{flex-wrap:wrap;align-items:flex-start}
  .trade-replay-view .indicator-options{flex-wrap:wrap}
 }
+
+/* 同口径对照：列出全部可比方案，每条可点击切换回放。 */
+.trade-comparison{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:2px}
+.trade-comparison[hidden]{display:none}
+.trade-comparison-label{font-size:11px;color:#6b7d92}
+.trade-comparison-row{border:1px solid #d7e2ed;background:#fff;border-radius:4px;padding:3px 8px;font-size:11px;color:#2c4661;text-align:left}
+.trade-comparison-row:hover{background:#edf3f9}

@@ -6,6 +6,7 @@ import { esc } from './state/format.mjs';
 import { shell } from './views/shell.mjs';
 import { overview } from './views/overview.mjs';
 import { ledger, recordsTable } from './views/ledger.mjs';
+import { schemesPage } from './views/schemes.mjs';
 import { methodsPage } from './views/methods.mjs';
 import { bindModalKeys, openDetail, openForm } from './views/dialogs.mjs';
 import { chartMarkup, destroyChart, mountChart } from './charts/market-chart.mjs';
@@ -22,7 +23,7 @@ const store = createAppStore({
   relativeCompare: false, indexChoice: 'market',
   candles: null, rows: [], bars: [], boot: null, allRows: [],
   strategyView: initialQuery.get('strategy') ?? '', tradeReplay: null,
-  focusForecastId: null, focusTradeTime: null,
+  focusForecastId: null, focusTradeTime: null, schemes: null,
 });
 const { state, actions, pageSize } = store;
 
@@ -69,8 +70,12 @@ async function refreshView() {
 }
 
 async function load() {
-  const [boot, catalog] = await Promise.all([api.bootstrap(), api.experiments()]);
+  // 方案目录读取失败不阻断其余页面：失败原因留在方案页上显示。
+  const [boot, catalog, schemes] = await Promise.all([
+    api.bootstrap(), api.experiments(), api.strategies().catch(error => ({ error: error.message })),
+  ]);
   actions.applyBootstrap(boot, catalog.experiments);
+  actions.applySchemes(schemes);
   document.title = state.boot.name + ' · TradeLab';
   if (await loadRows()) render();
 }
@@ -80,8 +85,9 @@ function render() {
   actions.clampTablePage();
   const table = () => recordsTable(state, pageSize);
   const body = state.page === 'methods' ? methodsPage(state)
-    : state.page === 'ledger' ? ledger(state, table())
-      : overview(state, chartMarkup(state), state.strategyView ? '' : table());
+    : state.page === 'schemes' ? schemesPage(state)
+      : state.page === 'ledger' ? ledger(state, table())
+        : overview(state, chartMarkup(state), state.strategyView ? '' : table());
   $('#app').innerHTML = shell(state, body);
   $('#refresh').onclick = () => load().then(() => toast('已重新读取本地策略文件')).catch(e => toast(e.message));
   $('#new-record').onclick = () => openForm({ state, api, actions, reload: load, toast });
@@ -113,6 +119,14 @@ function bindDashboard() {
     };
   }
   if ($('#model-select')) $('#model-select').onchange = e => actions.selectMethod(e.target.value);
+  document.querySelectorAll('.scheme-grid [data-run]').forEach(el => {
+    el.onclick = () => {
+      const url = new URL(location.href);
+      url.searchParams.set('strategy', el.dataset.run);
+      history.replaceState(null, '', url);
+      actions.openRun(el.dataset.run);
+    };
+  });
   if ($('#experiment-select')) $('#experiment-select').onchange = e => actions.selectExperiment(e.target.value);
   document.querySelectorAll('[data-range]').forEach(el => {
     el.onclick = () => actions.selectRangePreset(el.dataset.range);

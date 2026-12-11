@@ -23,6 +23,7 @@ const ASSETS = [
   'app.mjs', 'styles.css', 'chart-first.css', 'favicon.svg',
   'api/client.mjs', 'state/app-store.mjs', 'state/format.mjs',
   'views/shell.mjs', 'views/overview.mjs', 'views/ledger.mjs', 'views/methods.mjs', 'views/dialogs.mjs',
+  'views/schemes.mjs',
   'charts/market-chart.mjs', 'charts/market-comparison.mjs', 'charts/trade-overlay.mjs',
 ];
 
@@ -44,10 +45,13 @@ export function createServer({
   const markets = createMarketRepository({ directory: marketDir, catalog, synthetic: demoMarket });
   const backtests = createBacktestRepository(openBacktestDirectory(backtestDir, marketDir, dataDir));
   const personal = createPersonalRepository(openPersonalStore(dataDir, marketDir));
-  const strategy = validateStrategy(createStrategyRepository(strategyFile).read());
+  const strategyRepository = createStrategyRepository(strategyFile);
+  const strategy = validateStrategy(strategyRepository.read());
 
   return createApp({
-    handleApi: createApiHandler({ markets, backtests, personal, strategy }),
+    handleApi: createApiHandler({
+      markets, backtests, personal, strategy, strategyRepository, validateStrategy,
+    }),
     handleAsset: createAssetHandler({
       publicDirectory: path.join(ROOT, 'public'),
       vendorFile: path.join(ROOT, 'node_modules/lightweight-charts/dist/lightweight-charts.standalone.production.mjs'),

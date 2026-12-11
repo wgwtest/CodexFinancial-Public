@@ -274,6 +274,7 @@ flowchart TD
 - `saveBacktest(result, marketSnapshot)`；
 - `listBacktestRuns(symbol)`；
 - `getBacktestReplay(symbol, runId)`；
+- `listStrategySchemes()`：只读枚举策略配置目录、逐个校验并标注当前加载项，不提供设为默认；
 - `createForecast(command)`；
 - `evaluateForecast(command)`；
 - `exportRecords(symbol)`。
@@ -367,7 +368,7 @@ flowchart TD
 - 机器合同以 `contracts/*.schema.json` 或等价单一权威定义为准，正文不复制完整字段表；
 - 领域对象不得直接持久化为 API DTO；
 - 回测结果 ID 继续由策略、输入、配置、快照和摘要共同决定；
-- `comparisonKey` 只表达可比较口径，不表达策略优劣；
+- `comparisonKey` 只表达可比较口径，不表达策略优劣：撮合口径（费用、滑点、参与率、价格笼子、成交严格性）计入比较键；下单时点（`delay`）属于策略选择，由撮合适配器以 `timingParameters` 声明，不计入比较键，但结果 ID 仍覆盖完整配置；
 - 个人记录继续采用追加式 JSONL，不覆盖原预测；
 - 行情、回测和个人记录继续分目录保存；
 - 记录中的来源、时间和实际价格属于敏感业务事实，不向远端同步。
@@ -622,7 +623,7 @@ stateDiagram-v2
 |---|---|---|
 | 黄金结果零漂移 | 9 项摘要全部一致（summary、trades、cycles、orders、blocks、daily、marks、book32、book64） | `test/baseline.test.mjs` |
 | 契约快照 | 回测报告与 HTTP DTO 字段形状不变 | `test/baseline.test.mjs` |
-| VER-01 / VER-09 依赖方向 | 8 条规则、33 个文件无违规 | `scripts/check-dependencies.mjs` |
+| VER-01 / VER-09 依赖方向 | 8 条规则、34 个文件无违规 | `scripts/check-dependencies.mjs` |
 | VER-02 规则可插拔 | `hold` 规则无需改引擎即可运行且不产生成交 | `test/backtest.test.mjs` |
 | VER-03 账本不变量 | 买入、分红、拆股、部分卖出、清仓与只读快照均通过 | `test/architecture.test.mjs` |
 | VER-04 撮合隔离 | 撮合只返回成交或 `null`，账本快照前后一致 | `test/architecture.test.mjs` |
@@ -631,11 +632,13 @@ stateDiagram-v2
 | VER-07 目录扩展 | 目录配置新增第三个证券，回测核心与 HTTP 适配器均无需修改 | `test/architecture.test.mjs` |
 | VER-08 DTO 分层 | 回放 DTO 由应用层 mapper 生成，仓储只负责持久化 | `application/mappers/backtest-replay.mjs` |
 | VER-10 / VER-11 前端分层 | 视图与图表不拼接接口地址，状态变化统一经 store action | `public/` 四层结构 |
-| 前端渲染 | 走势、成交回放、预测台账、方法实验室与弹窗均正常渲染，无页面错误与失败请求 | 无头浏览器实测 |
-| 全量测试 | 17 项全部通过 | `npm test` |
+| 方案目录与同口径判定 | 目录枚举与校验清单、不同 `delay` 同比较键、不同费用参数不同比较键、方案清单接口与方案页只读渲染均通过 | `test/schemes.test.mjs` |
+| 前端渲染 | 走势、成交回放、预测台账、方案、方法实验室与弹窗均正常渲染，无页面错误与失败请求；方案页点击回放可切到对应成交回放并列出全部同口径方案 | 无头浏览器实测 |
+| 全量测试 | 21 项全部通过 | `npm test` |
 
 ### 15.3 已知限制
 
 - 真实行情同步依赖 BaoStock 匿名接口，本轮未做联网同步验证。
 - `StrategyConfig/v2` 不提供 v1 转换，旧配置文件需要按分组手工迁移。
 - 已保存的旧版回测结果格式为 `BacktestResult/v1`，新版仓储只写入 `BacktestResult/v2`，旧结果文件不会自动迁移。
+- 方案清单只读：界面不提供「设为默认」，当前加载项由服务启动时的策略配置决定；候选方案要产生可对照的回放，需用 `npm run replay -- --config … --save` 生成结果。

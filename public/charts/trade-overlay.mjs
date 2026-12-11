@@ -18,8 +18,8 @@ export function tradeReadoutMarkup() {
   return `<div class="strategy-overview">
    <strong id="trade-heading">策略成交回放</strong>
    <span id="trade-summary"></span>
-   <span id="trade-comparison" hidden></span>
    <div class="trade-legend" aria-label="成交图例">${legend}</div>
+   <div id="trade-comparison" class="trade-comparison" hidden></div>
  </div>
  <div class="trade-readout" aria-label="模拟成交详情">
    <div class="trade-navigation">
@@ -161,13 +161,25 @@ export function mountTradeOverlay({ chart, candles, state, actions, bars, stamp,
   summary.textContent = `扣费收益 ${signed(book.returnPct)}% · 最大回撤 ${money.format(book.maxDDPct)}% · 最高投入 ${money.format(book.maxDeployed)} 元 · 成交 ${book.trades.length} 笔`;
   if (unmatched) summary.textContent += ` · ${unmatched} 笔缺少对应 K 线`;
   const comparison = document.querySelector('#trade-comparison');
-  const other = replay.comparisons?.[0];
-  if (other) {
+  const others = replay.comparisons ?? [];
+  if (others.length) {
     comparison.hidden = false;
-    comparison.textContent = '同口径对照 ' + other.strategy + ' v' + other.version +
-      ' · 扣费收益 ' + signed(100 * other.metrics.net / other.metrics.capital) + '%' +
-      ' · 最大回撤 ' + money.format(other.metrics.maxDDPct) + '%' +
-      ' · 最高投入 ' + money.format(other.metrics.maxDeployed) + ' 元';
+    const label = document.createElement('span');
+    label.className = 'trade-comparison-label';
+    label.textContent = `同口径对照 ${others.length} 个方案`;
+    comparison.replaceChildren(label, ...others.map(other => {
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'trade-comparison-row';
+      row.dataset.run = other.id;
+      row.title = '切换到此回放';
+      const timing = other.timing?.delay === undefined ? '' : ` · 下单时点 +${other.timing.delay}`;
+      row.textContent = `${other.strategy} v${other.version} · ${other.profile} 情景 · 扣费收益 ` +
+        `${signed(100 * other.metrics.net / other.metrics.capital)}% · 最大回撤 ` +
+        `${money.format(other.metrics.maxDDPct)}% · 最高投入 ${money.format(other.metrics.maxDeployed)} 元${timing}`;
+      row.onclick = () => actions.selectStrategyView(other.id);
+      return row;
+    }));
   }
   summary.title = `${replay.source} · ${replay.from} 至 ${replay.to} · 北京时间`;
 

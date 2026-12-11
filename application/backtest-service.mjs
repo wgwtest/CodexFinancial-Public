@@ -78,13 +78,17 @@ export function saveBacktestResult(repository, { report, backtest, market }) {
   const id = digest({ strategy, input, execution: report.config, snapshot, summary });
   const existing = repository.get(id, market.symbol);
   if (existing) return existing.meta;
+  // 撮合口径只含费用、滑点、参与率、价格笼子与成交严格性；下单时点属于策略选择，不参与同口径判定。
+  const timingKeys = new Set(conservativeExecution.timingParameters ?? []);
+  const caliber = Object.fromEntries(Object.entries(report.execution).filter(([key]) => !timingKeys.has(key)));
+  const timing = Object.fromEntries(Object.entries(report.execution).filter(([key]) => timingKeys.has(key)));
   const meta = {
     id, strategy: strategy.id, version: strategy.version, profile: strategy.profile, symbol: market.symbol,
     from: summary.from, to: summary.to, source: market.quote.source + ' · ' + input.executionResolution,
-    snapshot,
+    snapshot, timing,
     comparisonKey: digest({
       symbol: market.symbol, from: summary.from, to: summary.to, capital: summary.capital,
-      input: input.digest, exchange: report.execution, snapshot, engine: input.engineHash,
+      input: input.digest, caliber, snapshot, engine: input.engineHash,
     }),
     metrics: {
       net: summary.liquidationNet, capital: summary.capital,

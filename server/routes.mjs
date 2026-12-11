@@ -3,6 +3,7 @@
 import {
   bootstrapView, candleFrame, experimentDetail, experimentList, forecastRows, strategyReplay,
 } from '../application/workspace-service.mjs';
+import { strategyCatalog } from '../application/strategy-catalog.mjs';
 import {
   createForecast, evaluateForecast, exportRecords, rejectPrediction,
 } from '../application/forecast-service.mjs';
@@ -14,7 +15,7 @@ const localHost = /^(127\.0\.0\.1|localhost)(:\d+)?$/i;
 const ATTACHMENT = { 'Content-Disposition': 'attachment; filename="tradelab-trading-records.json"' };
 const ROUTES = new Set([
   'GET /api/bootstrap', 'GET /api/forecasts', 'GET /api/experiments', 'GET /api/experiment',
-  'GET /api/strategy-trades', 'GET /api/candles', 'GET /api/export',
+  'GET /api/strategy-trades', 'GET /api/candles', 'GET /api/export', 'GET /api/strategies',
   'POST /api/records', 'POST /api/evaluations', 'POST /api/predict',
 ]);
 
@@ -25,15 +26,24 @@ const ROUTES = new Set([
  * @param {object} ports.backtests 回测结果仓储
  * @param {object} ports.personal 个人记录仓储
  * @param {object} ports.strategy 已校验的 StrategyConfig/v2
+ * @param {object} [ports.strategyRepository] 策略配置仓储端口，用于枚举方案清单
+ * @param {(config: object) => object} [ports.validateStrategy] 策略配置校验端口
  * @returns {(req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse, url: URL) => Promise<boolean>} 返回是否已处理该请求
  */
-export function createApiHandler({ markets, backtests, personal, strategy }) {
+export function createApiHandler({ markets, backtests, personal, strategy, strategyRepository, validateStrategy }) {
   return async function handleApi(req, res, url) {
     const route = req.method + ' ' + url.pathname;
     // 前端模块也位于 /api/ 之下；未知路径交给静态资源处理，不做本机校验。
     if (!ROUTES.has(route)) return false;
     if (!localHost.test(req.headers.host ?? '')) {
       throw new ApplicationError(403, '交易策略接口仅供本机界面访问');
+    }
+    if (route === 'GET /api/strategies') {
+      if (!strategyRepository || !validateStrategy) {
+        throw new ApplicationError(503, '本服务未装配策略方案目录');
+      }
+      reply(res, 200, strategyCatalog({ repository: strategyRepository, validate: validateStrategy }));
+      return true;
     }
     const symbol = url.searchParams.get('symbol') ?? 'DEMO';
     const market = markets.get(symbol);

@@ -2,7 +2,7 @@
 // 只读取状态并输出标记，不拼接接口地址，也不修改状态。
 import { esc, num } from '../state/format.mjs';
 
-const PAGES = { overview: '走势', ledger: '预测台账', methods: '方法实验室' };
+const PAGES = { overview: '走势', ledger: '预测台账', schemes: '方案', methods: '方法实验室' };
 
 export function shell(state, body) {
   const b = state.boot;
