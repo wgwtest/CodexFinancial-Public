@@ -27,7 +27,7 @@ const STRATEGIES = {
   候选B: load('b7-high-tuned-b'),
 };
 
-/** 汇总一个配置在某个区间、全部证券与情景上的表现。 */
+/** 汇总一个策略文件在某个区间、全部证券与情景上的表现。 */
 function summarize(strategy, window) {
   const rows = [];
   for (const symbol of SYMBOLS) {

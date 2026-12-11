@@ -1,4 +1,4 @@
-// 回测命令行组合根：读取配置与行情、运行回测并可选保存结果。
+// 回测命令行组合根：读取策略文件与行情、运行回测并可选保存结果。
 // 只做参数解析与装配，回测编排位于 application/backtest-service.mjs。
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -16,7 +16,7 @@ import {
 } from '../storage/paths.mjs';
 
 const ROOT = new URL('../', import.meta.url);
-const USAGE = '用法: npm run replay -- [--config 配置.json] <数据.json|--demo|--symbol 股票代码> [资金情景] [起始日期] [结束日期] [--save]';
+const USAGE = '用法: npm run replay -- [--config 策略文件.json] <数据.json|--demo|--symbol 股票代码> [资金情景] [起始日期] [结束日期] [--save]';
 
 function main() {
   const { values, positionals } = parseArgs({

@@ -24,7 +24,7 @@ export function resolveBacktestInput(market) {
 /** 在已转换的交易日上运行回测并返回引擎结果。 */
 export function runBacktest(input, { strategy, profileId, from, to }) {
   validateStrategy(strategy);
-  if (!Object.hasOwn(strategy.profiles, profileId)) throw new Error('配置中没有资金情景 ' + profileId);
+  if (!Object.hasOwn(strategy.profiles, profileId)) throw new Error('策略文件中没有资金情景 ' + profileId);
   const days = input.days;
   validateBacktestDays(days);
   const start = days.findIndex(day => !from || day.date >= from);

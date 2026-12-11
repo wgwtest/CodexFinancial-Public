@@ -1,4 +1,4 @@
-// 稳健性矩阵：配置 × 年份 × ATR 预热起点。
+// 稳健性矩阵：策略文件 × 年份 × ATR 预热起点。
 // 候选参数若只在「某一年 + 某个预热起点」下占优，就说明优势来自偶然而非结构。
 import { baseStrategy, SYMBOLS, PROFILES } from './harness.mjs';
 import { readInstrumentCatalog } from '../../market/adapters/file-instrument-catalog.mjs';
@@ -58,7 +58,7 @@ function run(strategy, warmup, window) {
 }
 
 const matrix = {};
-console.log('=== 稳健性矩阵：配置 × 年份 × 预热起点（四组合合计）===');
+console.log('=== 稳健性矩阵：策略文件 × 年份 × 预热起点（四组合合计）===');
 console.log();
 for (const [year, window] of Object.entries(YEARS)) {
   for (const warmupName of window.warmups) {

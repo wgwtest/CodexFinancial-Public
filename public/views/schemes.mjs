@@ -1,4 +1,4 @@
-// 方案清单视图：列出配置目录中的全部策略方案、当前加载项与已保存回放。
+// 方案清单视图：列出策略文件目录中的全部策略文件、当前加载项与已保存回放。
 // 只读取状态并输出标记，不拼接接口地址，也不修改状态。
 import { esc } from '../state/format.mjs';
 
@@ -42,7 +42,7 @@ export function schemesPage(state) {
   const cards = schemes.strategies.map(scheme => schemeCard(scheme,
     runs.filter(run => run.strategy === scheme.id && run.version === scheme.version))).join('');
   const invalid = schemes.strategies.filter(scheme => !scheme.valid).length;
-  const summary = `共 ${schemes.strategies.length} 个配置，当前加载 ${schemes.active}` +
+  const summary = `共 ${schemes.strategies.length} 个策略文件，当前加载 ${schemes.active}` +
     (invalid ? `，${invalid} 个校验未通过` : '') + '。';
-  return `<div class="notice">${esc(summary)}方案清单只读，界面不提供「设为默认」；当前加载项由服务启动时的配置决定。要让某个方案产生可对照的回放，请用 <code>npm run replay -- --config strategy/config/&lt;文件&gt; --symbol &lt;代码&gt; &lt;情景&gt; &lt;起&gt; &lt;止&gt; --save</code>。点击下方回放可在走势页打开，并与其他同口径方案并列对照。</div><div class="scheme-grid">${cards}</div>`;
+  return `<div class="notice">${esc(summary)}策略文件清单只读，界面不提供「设为默认」；当前加载项由服务启动时加载的策略文件决定。要让某个方案产生可对照的回放，请用 <code>npm run replay -- --config strategy/config/&lt;策略文件&gt; --symbol &lt;代码&gt; &lt;情景&gt; &lt;起&gt; &lt;止&gt; --save</code>。点击下方回放可在走势页打开，并与其他同口径方案并列对照。</div><div class="scheme-grid">${cards}</div>`;
 }

@@ -29,7 +29,7 @@ export function inputFor(symbol) {
 export const baseStrategy = validateStrategy(
   createStrategyRepository(new URL('../../strategy/config/b7-high.json', import.meta.url)).read());
 
-/** 在基线配置上叠加覆盖项，返回新的已校验配置（不改基线文件）。 */
+/** 在基线策略文件上叠加覆盖项，返回新的已校验策略文件（不改基线文件）。 */
 export function variant(overrides = {}, profileOverrides = {}) {
   const next = {
     ...baseStrategy,
@@ -72,8 +72,8 @@ function evaluate(strategy, symbol, profileId, window) {
 }
 
 /**
- * 评估一个配置在全部证券、情景与区间上的表现。
- * @param {object} strategy 已校验的策略配置
+ * 评估一个策略文件在全部证券、情景与区间上的表现。
+ * @param {object} strategy 已校验的策略文件
  * @param {string[]} [windows] 区间键
  */
 export function assess(strategy, windows = ['full']) {

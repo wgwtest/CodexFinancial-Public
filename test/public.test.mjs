@@ -85,7 +85,7 @@ test('两个资金情景可重复运行，成交满足 T+1 与现金约束', () 
   }
 });
 
-test('独立策略配置可修改首仓、资金情景和撮合设置', async t => {
+test('独立策略文件可修改首仓、资金情景和撮合设置', async t => {
   const dataDir = await mkdtemp(path.join(tmpdir(), 'tradelab-strategy-'));
   t.after(() => rm(dataDir, { recursive: true, force: true }));
   const file = path.join(dataDir, 'b7-v2.json');

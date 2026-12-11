@@ -1,5 +1,5 @@
 // 跨年复核：缓存扩大到 2024-11 之后，确认 2026 区间结果未变，
-// 并给出「两年合并」与「2026 独立」两个口径下三套配置的对比。
+// 并给出「两年合并」与「2026 独立」两个口径下三套策略文件的对比。
 import { baseStrategy, evaluate, SYMBOLS, PROFILES } from './harness.mjs';
 import { createStrategyRepository } from '../../storage/strategy-repository.mjs';
 import { validateStrategy } from '../../strategy/backtest.mjs';

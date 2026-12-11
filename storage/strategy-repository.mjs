@@ -1,4 +1,4 @@
-// 策略配置仓储：只负责读取与解析 JSON，不校验业务合同，也不依赖策略领域。
+// 策略文件仓储：只负责读取与解析 JSON，不校验业务合同，也不依赖策略领域。
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,8 +8,8 @@ function toPath(file) {
 }
 
 /**
- * 创建策略配置仓储。
- * @param {string|URL} defaultFile 默认策略配置文件
+ * 创建策略文件仓储。
+ * @param {string|URL} defaultFile 默认策略文件
  */
 export function createStrategyRepository(defaultFile) {
   const defaultPath = toPath(defaultFile);
@@ -19,7 +19,7 @@ export function createStrategyRepository(defaultFile) {
   }
 
   /**
-   * 枚举默认配置所在目录下的全部方案文件。
+   * 枚举默认策略文件所在目录下的全部策略文件。
    * 解析失败的文件保留在清单中并附带原因，由应用层决定如何呈现。
    * @returns {{file: string, path: string, config?: object, error?: string}[]}
    */

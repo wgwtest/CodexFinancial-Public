@@ -1,4 +1,4 @@
-// 组合根：装配目录、仓储、策略配置与 HTTP 适配器。
+// 组合根：装配目录、仓储、策略文件与 HTTP 适配器。
 // 只有这里读取环境变量、文件路径和外部依赖；应用服务与领域核心都不感知运行环境。
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -33,7 +33,7 @@ const ASSETS = [
  * @param {string} [options.marketDir] 行情缓存目录
  * @param {string} [options.backtestDir] 回测结果目录
  * @param {string} [options.dataDir] 个人记录目录
- * @param {string|URL} [options.strategyFile] 策略配置文件
+ * @param {string|URL} [options.strategyFile] 策略文件
  */
 export function createServer({
   marketDir = marketDirectory,

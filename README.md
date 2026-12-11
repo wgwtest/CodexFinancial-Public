@@ -6,7 +6,7 @@ TradeLab 是一个本地运行的**短期交易策略工具**，用于查看历�
 
 | 内容 | 位置 |
 | --- | --- |
-| 工程代码、配置、数据接口、策略文档 | 本仓库 |
+| 工程代码、策略文件、数据接口、策略文档 | 本仓库 |
 | 示例证券和上证历史行情 | 本机应用数据目录下的 `TradeLab/market/`，由下载命令从 BaoStock 获取 |
 | 两股固定验证区间、数据指纹与回测摘要 | [market/validation/](market/validation/) |
 | 回测结果与行情快照 | 本机应用数据目录下的 `TradeLab/backtests/`，通过回测命令保存 |
@@ -55,9 +55,9 @@ npm run replay -- path/to/days.json 64 2026-01-05 2026-12-08
 
 ### 调参和版本对比
 
-默认参数在 [strategy/config/b7-high.json](strategy/config/b7-high.json)。复制一份配置，改 `version` 并保存为新文件。同一套引擎即可重跑。配置可以放在项目目录外。
+默认参数在 [strategy/config/b7-high.json](strategy/config/b7-high.json)。复制一份策略文件，改 `version` 并保存为新文件。同一套引擎即可重跑。策略文件可以放在项目目录外。
 
-配置为 `StrategyConfig/v2`，参数按分组独立校验，不保留旧版扁平字段：
+策略文件格式为 `StrategyConfig/v2`，参数按分组独立校验，不保留旧版扁平字段：
 
 - `ruleSet`：规则集合标识，如 `ladder`。
 - `rules`：入场、加仓、窗口结构与仓位规模。
@@ -82,7 +82,7 @@ npm run replay -- --config ./b7-v2.json path/to/days.json 64 2026-01-05 2026-12-
 | `strategy/execution/` | 撮合适配器 |
 | `market/` | 证券目录、行情标准化、行情仓储与数据源适配器 |
 | `application/` | 应用服务与 DTO 映射，不访问文件系统 |
-| `storage/` | 行情、回测结果、个人记录与策略配置的持久化 |
+| `storage/` | 行情、回测结果、个人记录与策略文件的持久化 |
 | `server/` | HTTP 路由、请求校验与静态资源适配器 |
 | `public/api`、`public/state`、`public/views`、`public/charts` | 前端 API 客户端、状态、视图与图表 |
 

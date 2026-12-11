@@ -26,8 +26,8 @@ const ROUTES = new Set([
  * @param {object} ports.backtests 回测结果仓储
  * @param {object} ports.personal 个人记录仓储
  * @param {object} ports.strategy 已校验的 StrategyConfig/v2
- * @param {object} [ports.strategyRepository] 策略配置仓储端口，用于枚举方案清单
- * @param {(config: object) => object} [ports.validateStrategy] 策略配置校验端口
+ * @param {object} [ports.strategyRepository] 策略文件仓储端口，用于枚举方案清单
+ * @param {(config: object) => object} [ports.validateStrategy] 策略文件校验端口
  * @returns {(req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse, url: URL) => Promise<boolean>} 返回是否已处理该请求
  */
 export function createApiHandler({ markets, backtests, personal, strategy, strategyRepository, validateStrategy }) {

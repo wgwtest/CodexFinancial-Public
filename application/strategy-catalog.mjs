@@ -1,9 +1,9 @@
-// 策略方案目录：枚举配置目录、逐个校验并标注当前加载的方案。
+// 策略方案目录：枚举策略文件目录、逐个校验并标注当前加载的策略文件。
 // 只依赖注入的仓储端口与校验端口，不访问文件系统，也不依赖 HTTP。
 /**
  * @param {object} options
- * @param {{list: () => object[], defaultName: string}} options.repository 策略配置仓储端口
- * @param {(config: object) => object} options.validate 策略配置校验端口
+ * @param {{list: () => object[], defaultName: string}} options.repository 策略文件仓储端口
+ * @param {(config: object) => object} options.validate 策略文件校验端口
  * @returns {{active: string, strategies: object[]}} 方案清单 DTO
  */
 export function strategyCatalog({ repository, validate }) {

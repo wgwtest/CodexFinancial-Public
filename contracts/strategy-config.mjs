@@ -1,6 +1,6 @@
 // StrategyConfig/v2 机器合同。
 // 参数按 rules、risk、execution、profiles 分组，各自独立校验；
-// 不保留 v1 扁平配置读取，旧字段一律视为未知参数并拒绝。
+// 不保留 v1 扁平格式读取，旧字段一律视为未知参数并拒绝。
 export const STRATEGY_CONFIG_SCHEMA = 'StrategyConfig/v2';
 
 const nonnegative = n => Number.isFinite(n) && n >= 0;
@@ -35,17 +35,17 @@ const PROFILE_KEYS = ['capital', 'rules', 'risk', 'execution'];
 
 /**
  * 校验 StrategyConfig/v2。
- * @param {object} config 待校验配置
+ * @param {object} config 待校验的策略文件
  * @param {{ruleSets: Record<string, {parameters: {rules: object, risk: object}}>, executionSchema: object}} registry
  */
 export function validateStrategyConfig(config, registry) {
-  if (!isObject(config)) throw new Error('策略配置需要是对象');
+  if (!isObject(config)) throw new Error('策略文件需要是对象');
   if (config.schema !== STRATEGY_CONFIG_SCHEMA) {
-    throw new Error('策略配置 schema 必须是 ' + STRATEGY_CONFIG_SCHEMA);
+    throw new Error('策略文件 schema 必须是 ' + STRATEGY_CONFIG_SCHEMA);
   }
-  if (!text(config.id) || !text(config.version)) throw new Error('策略配置需要 id 和 version');
+  if (!text(config.id) || !text(config.version)) throw new Error('策略文件需要 id 和 version');
   const extra = Object.keys(config).find(key => !TOP_LEVEL.includes(key));
-  if (extra) throw new Error('策略配置中有未知字段 ' + extra);
+  if (extra) throw new Error('策略文件中有未知字段 ' + extra);
   if (!text(config.ruleSet) || !Object.hasOwn(registry.ruleSets, config.ruleSet)) {
     throw new Error('未知的策略规则模块 ' + config.ruleSet);
   }
@@ -54,7 +54,7 @@ export function validateStrategyConfig(config, registry) {
   validateParameterGroup(config.risk, riskSchema, 'risk');
   validateParameterGroup(config.execution, registry.executionSchema, 'execution');
   if (!isObject(config.profiles) || !Object.keys(config.profiles).length) {
-    throw new Error('策略配置需要至少一个资金情景');
+    throw new Error('策略文件需要至少一个资金情景');
   }
   for (const [id, profile] of Object.entries(config.profiles)) {
     if (!isObject(profile) || !Number.isFinite(profile.capital) || profile.capital <= 0 ||
@@ -68,9 +68,9 @@ export function validateStrategyConfig(config, registry) {
   return config;
 }
 
-/** 把配置与资金情景合并为引擎可直接使用的分组配置。 */
+/** 把策略文件与资金情景合并为引擎可直接使用的分组配置。 */
 export function resolveStrategyConfig(config, profileId) {
-  if (!Object.hasOwn(config.profiles, profileId)) throw new Error('配置中没有资金情景 ' + profileId);
+  if (!Object.hasOwn(config.profiles, profileId)) throw new Error('策略文件中没有资金情景 ' + profileId);
   const profile = config.profiles[profileId];
   const merge = key => ({ ...(config[key] ?? {}), ...(profile[key] ?? {}) });
   return {

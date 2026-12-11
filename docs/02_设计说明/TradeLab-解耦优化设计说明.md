@@ -82,14 +82,14 @@
 | DRV-05 | `server.mjs` 同时承担路由、校验、持久化、装配和静态资源 | HTTP 只做协议适配，应用服务承接用例，仓储承接持久化 |
 | DRV-06 | 前端依赖单一全局 `state` 和超长模板函数 | API client、状态、视图和图表组件分离并可独立验证 |
 | DRV-07 | 现有规则注册表尚不能证明“新增规则无需修改引擎” | 用第二个规则夹具和禁止依赖检查证明可插拔性 |
-| DRV-08 | 解耦重构可能改变回测结果、配置或已保存回放 | 以黄金结果、契约快照和迁移停止线控制行为漂移 |
+| DRV-08 | 解耦重构可能改变回测结果、策略文件或已保存回放 | 以黄金结果、契约快照和迁移停止线控制行为漂移 |
 
 ### 2.2 平台、合同与组织约束
 
 - 继续使用 Node.js 22 和原生 ES Modules，不在本次引入运行时框架。
 - 回测必须继续满足 100 股交易单位、T+1、现金约束、税费和保守成交假设。
 - 现有本机行情、回测结果和个人记录必须保持隔离。
-- 已保存的回测结果和外部策略配置可能仍被使用，兼容范围必须明确。
+- 已保存的回测结果和外部策略文件可能仍被使用，兼容范围必须明确。
 - 本地设计、测试和文档修改不自动授予 commit、push、PR 或发布权限。
 
 ### 2.3 关键设计决策
@@ -133,7 +133,7 @@ TradeLab 是本机运行的研究与回测工具，不拥有远端交易、发�
 |---|---|---|
 | `MarketSnapshot/v1` | 行情目录、回测输入适配器、API | 字段只增不删；破坏性变化升级主版本 |
 | `BacktestInput/v1` | 引擎 | 保持现有八根 30 分钟窗口；五分钟数据作为可选细粒度 |
-| `StrategyConfig/v2` | 配置读取、规则、风险、撮合 | v1 只读适配，明确弃用停止线 |
+| `StrategyConfig/v2` | 策略文件读取、规则、风险、撮合 | v1 只读适配，明确弃用停止线 |
 | `OrderIntent/v1` | 撮合与账本 | 规则不得直接产生成交 |
 | `Fill/v1` | 账本、结果汇总、追踪 | 成交事实不可由规则覆盖 |
 | `BacktestResult/v2` | 存储、比较、API 映射 | 不直接作为前端对象 |
@@ -171,7 +171,7 @@ flowchart TD
 2. `strategy/engine.mjs` 默认直接依赖 `ladder-rules.mjs`；
 3. `ladder-rules.mjs` 依赖 `execution.mjs` 的交易单位函数；
 4. `lib/backtest-results.mjs` 同时读取引擎内部结果和 `market.candles()` 行为；
-5. `strategy/replay.mjs` 同时承担配置、校验、引擎装配、报告、CLI、行情和存储；
+5. `strategy/replay.mjs` 同时承担策略文件读取、校验、引擎装配、报告、CLI、行情和存储；
 6. `server.mjs` 同时承担协议、安全、业务、持久化和静态资源；
 7. 前端直接依赖多个 API 响应的组合形状。
 
@@ -274,7 +274,7 @@ flowchart TD
 - `saveBacktest(result, marketSnapshot)`；
 - `listBacktestRuns(symbol)`；
 - `getBacktestReplay(symbol, runId)`；
-- `listStrategySchemes()`：只读枚举策略配置目录、逐个校验并标注当前加载项，不提供设为默认；
+- `listStrategySchemes()`：只读枚举策略文件目录、逐个校验并标注当前加载项，不提供设为默认；
 - `createForecast(command)`；
 - `evaluateForecast(command)`；
 - `exportRecords(symbol)`。
@@ -305,8 +305,8 @@ flowchart TD
 | DE-04 | 阶梯规则集合 | `ladderRules` | 数据结构 | Policy | strategy rules / public | `strategy/ladder-rules.mjs` | 已实现 | 名称一致，但接口暴露引擎内部状态 | DRV-01; DD-01; VER-02 |
 | DE-05 | 阶梯规则适配器 | `ladderRuleSet` | 目标数据结构 | Adapter | strategy rules / public | `strategy/rules/ladder/ladder-rule-set.mjs` | 目标设计 | 目标名称与职责一致 | DRV-01, DRV-07; DD-01; VER-02 |
 | DE-06 | 保守撮合适配器 | `execution` module | 模块 | Adapter | strategy execution / public | `strategy/execution.mjs` | 已实现 | 模块名一致，但规则反向依赖其交易单位函数 | DRV-01; DD-01, DD-02; VER-04 |
-| DE-07 | 策略配置读取与回测入口 | `validateStrategy`, `readStrategy`, `replay`, `runReport` | 函数 | Validator / Controller | strategy / public | `strategy/replay.mjs` | 已实现 | 文件同时包含配置、引擎装配、报告和 CLI，职责过宽 | DRV-02, DRV-03; DD-03, DD-08; VER-05 |
-| DE-08 | 策略配置 v2 | `StrategyConfig/v2` | 目标数据结构 | Contract | contracts / public | `contracts/strategy-config.schema.json` | 目标设计 | 目标名称与职责一致 | DRV-02; DD-03; VER-05 |
+| DE-07 | 策略文件读取与回测入口 | `validateStrategy`, `readStrategy`, `replay`, `runReport` | 函数 | Validator / Controller | strategy / public | `strategy/replay.mjs` | 已实现 | 文件同时包含策略文件读取、引擎装配、报告和 CLI，职责过宽 | DRV-02, DRV-03; DD-03, DD-08; VER-05 |
+| DE-08 | 策略文件 v2 | `StrategyConfig/v2` | 目标数据结构 | Contract | contracts / public | `contracts/strategy-config.schema.json` | 目标设计 | 目标名称与职责一致 | DRV-02; DD-03; VER-05 |
 | DE-09 | 回测输入转换 | `prepareBacktestDays` | 函数 | Adapter | market / public | `lib/backtest-data.mjs` | 已实现 | 名称基本一致，但依赖 `strategy/pricing.mjs` | DRV-03; DD-04, DD-05; VER-06 |
 | DE-10 | 行情目录 | `marketCatalog`, `instruments` | 函数 / 数据结构 | Store / Catalog | market / public | `lib/market.mjs` | 已实现 | 目录、数据源和证券白名单混合 | DRV-04; DD-05; VER-07 |
 | DE-11 | 证券目录端口 | `InstrumentCatalog` | 目标接口 | Catalog | market / public | `market/contracts/instrument-catalog.mjs` | 目标设计 | 目标名称与职责一致 | DRV-04; DD-05; VER-07 |
@@ -326,7 +326,7 @@ flowchart TD
 | DE-01 / DE-02 | `runCandidate` / `strategy/engine.mjs` | `BacktestEngine.run` / `strategy/core/backtest-engine.mjs` | split | 引擎不再导入 ladder；旧入口仅保留为薄适配并在停止线删除 |
 | DE-04 / DE-05 | `ladderRules` / `strategy/ladder-rules.mjs` | `ladderRuleSet` / `strategy/rules/ladder/ladder-rule-set.mjs` | modify + move | ladder 不再接收 `cycle`、`pending`、`cash`、`cost` 等引擎内部对象 |
 | DE-06 | `execution` / `strategy/execution.mjs` | 执行合同与 `strategy/execution/` 适配器 | split | 规则不再导入执行模块；执行不再修改或推导账户状态 |
-| DE-07 / DE-08 | 扁平配置与 `strategy/replay.mjs` | `StrategyConfig/v2` 与独立配置、回测、报告模块 | split | v2 成为默认；v1 适配器达到声明的弃用停止线后删除 |
+| DE-07 / DE-08 | 扁平格式与 `strategy/replay.mjs` | `StrategyConfig/v2` 与独立配置、回测、报告模块 | split | v2 成为默认；v1 适配器达到声明的弃用停止线后删除 |
 | DE-09 | `prepareBacktestDays` / `lib/backtest-data.mjs` | 市场到回测输入适配器 / `market/adapters/` | move | `market` 不再依赖 `strategy`；输入合同由市场域拥有 |
 | DE-10 / DE-11 / DE-12 | `marketCatalog`, `instruments` / `lib/market.mjs` | Catalog、Provider、Repository 分离 / `market/` | split | 新增一个证券只需配置目录项，不修改同步、HTTP、回测核心 |
 | DE-13 / DE-14 | `backtestStore`, `chartBook` / `lib/backtest-results.mjs` | 仓储与 DTO mapper 分离 | split | 存储不再读取 `market.candles()` 行为；前端不直接消费持久化对象 |
@@ -355,7 +355,7 @@ flowchart TD
 | `MarketDay` / `MarketBar` | 时间戳 + OHLCV | 行情领域 |
 | `CorporateAction` | 日期 + 证券 + 行为 | 行情领域 |
 | `BacktestInput` | 输入摘要 + schema 版本 | 回测输入适配器 |
-| `StrategyConfig` | 策略 ID + 版本 + schema 版本 | 策略配置 |
+| `StrategyConfig` | 策略 ID + 版本 + schema 版本 | 策略文件 |
 | `OrderIntent` | 规则事件序号 + 意图类型 | 规则 |
 | `Fill` | 成交时间 + 订单身份 + 成交事实 | 撮合 |
 | `PortfolioSnapshot` | 事件序号 + 现金、持仓、成本 | 账本 |
@@ -507,7 +507,7 @@ stateDiagram-v2
 | 可观测性 | 订单意图、成交、阻断和账本变化均可追踪到事件序号 |
 | 可维护性 | 禁止规则导入引擎/执行，禁止领域核心导入 IO/HTTP |
 | 可测试性 | 规则、撮合、账本、应用服务和 HTTP 可分别通过稳定接口测试 |
-| 兼容性 | v1 配置和已保存回放只在声明的兼容范围内可读取 |
+| 兼容性 | v1 策略文件和已保存回放只在声明的兼容范围内可读取 |
 | 命名 | 目标代码符号必须与实际职责一致，名称不能代替行为证据 |
 
 ## 13. 演进、迁移与停止线
@@ -519,7 +519,7 @@ stateDiagram-v2
 | M0 特征基线 | 固定当前可观察行为 | 黄金结果、配置快照、API DTO 快照、依赖图检查 | 当前行为变化可被定位；未建立基线前不移动核心模块 | 已实现，机器验证 |
 | M1 合同与账本 | 提取领域合同和 `PortfolioLedger` | 合同模块、账本、账本行为测试 | 引擎不再内联唯一账本；黄金结果保持一致 | 已实现，机器验证 |
 | M2 规则与执行 | 迁移 ladder 到意图合同，隔离执行 | 规则适配器、执行合同、第二个规则夹具 | 新规则无需修改引擎；ladder 黄金结果保持一致 | 已实现，机器验证 |
-| M3 配置 v2 | 拆分参数命名空间 | schema、分组校验、迁移测试 | v2 成为默认；兼容范围和移除版本明确 | 已实现，机器验证 |
+| M3 策略文件 v2 | 拆分参数命名空间 | schema、分组校验、迁移测试 | v2 成为默认；兼容范围和移除版本明确 | 已实现，机器验证 |
 | M4 行情边界 | 分离 Catalog、Provider、Repository 和输入适配器 | 行情端口、BaoStock 适配器、文件仓储 | 新增证券无需修改同步、HTTP 和回测核心 | 已实现，机器验证 |
 | M5 应用与 HTTP | 提取应用服务、仓储和路由适配器 | application、storage、server 模块 | 路由不再直接写文件或构造领域结果 | 已实现，机器验证 |
 | M6 前端 | 分离 API、状态、视图和图表 | API client、store、views、charts | 视图不拼接 URL、不直接修改全局状态 | 已实现，机器验证 |
@@ -529,7 +529,7 @@ stateDiagram-v2
 
 ### 13.2 兼容边界与明确停止线
 
-用户已确认**不保留任何兼容层**：`StrategyConfig` 直接升级到 v2，旧扁平配置、旧环境变量、旧入口和旧目录一律移除，不提供只读适配器。因此本文不设兼容清单，兼容层记录要求不再适用。
+用户已确认**不保留任何兼容层**：`StrategyConfig` 直接升级到 v2，旧扁平格式、旧环境变量、旧入口和旧目录一律移除，不提供只读适配器。因此本文不设兼容清单，兼容层记录要求不再适用。
 
 仍然生效的停止线：
 
@@ -560,7 +560,7 @@ stateDiagram-v2
 | VER-02 | 使用一个不产生订单的规则和一个固定意图规则，无需修改引擎即可运行 |
 | VER-03 | 账本对买入、卖出、分红、拆股、部分卖出和清仓保持现金、持仓和成本不变量 |
 | VER-04 | 执行适配器只返回成交或拒绝原因，不修改账本；规则不导入执行模块 |
-| VER-05 | v2 配置按分组校验；未知字段、非法值和跨命名空间冲突继续被拒绝；旧扁平配置一律拒绝 |
+| VER-05 | v2 策略文件按分组校验；未知字段、非法值和跨命名空间冲突继续被拒绝；旧扁平格式一律拒绝 |
 | VER-06 | 行情到回测输入的转换不依赖 `strategy/`，并继续校验公司行为和窗口完整性 |
 | VER-07 | 通过目录配置新增第三个证券夹具时，同步、HTTP 和回测核心无需修改 |
 | VER-08 | 领域结果、持久化格式和回放 DTO 可独立版本化；mapper 不修改输入 |
@@ -612,7 +612,7 @@ stateDiagram-v2
 | `strategy/execution/` | 保守撮合适配器 |
 | `market/` | 证券目录、行情标准化、行情仓储、BaoStock Provider、回测输入适配器 |
 | `application/` | 回测、试验、预测、研究台应用服务与 DTO 映射 |
-| `storage/` | 行情路径、回测结果、个人记录、策略配置与源码指纹 |
+| `storage/` | 行情路径、回测结果、个人记录、策略文件与源码指纹 |
 | `server/` | HTTP 路由、协议工具与静态资源适配器 |
 | `public/api`、`public/state`、`public/views`、`public/charts` | 前端 API 客户端、状态、视图与图表 |
 | `scripts/` | 依赖检查、行情同步与回测命令行组合根 |
@@ -627,7 +627,7 @@ stateDiagram-v2
 | VER-02 规则可插拔 | `hold` 规则无需改引擎即可运行且不产生成交 | `test/backtest.test.mjs` |
 | VER-03 账本不变量 | 买入、分红、拆股、部分卖出、清仓与只读快照均通过 | `test/architecture.test.mjs` |
 | VER-04 撮合隔离 | 撮合只返回成交或 `null`，账本快照前后一致 | `test/architecture.test.mjs` |
-| VER-05 配置 v2 | 未知参数、非法值、跨分组冲突与旧扁平字段均被拒绝 | `test/backtest.test.mjs` |
+| VER-05 策略文件 v2 | 未知参数、非法值、跨分组冲突与旧扁平字段均被拒绝 | `test/backtest.test.mjs` |
 | VER-06 行情边界 | 回测输入转换不依赖 `strategy/`，公司行为与窗口完整性继续校验 | `test/backtest.test.mjs` |
 | VER-07 目录扩展 | 目录配置新增第三个证券，回测核心与 HTTP 适配器均无需修改 | `test/architecture.test.mjs` |
 | VER-08 DTO 分层 | 回放 DTO 由应用层 mapper 生成，仓储只负责持久化 | `application/mappers/backtest-replay.mjs` |
@@ -639,6 +639,6 @@ stateDiagram-v2
 ### 15.3 已知限制
 
 - 真实行情同步依赖 BaoStock 匿名接口，本轮未做联网同步验证。
-- `StrategyConfig/v2` 不提供 v1 转换，旧配置文件需要按分组手工迁移。
+- `StrategyConfig/v2` 不提供 v1 转换，旧策略文件需要按分组手工迁移。
 - 已保存的旧版回测结果格式为 `BacktestResult/v1`，新版仓储只写入 `BacktestResult/v2`，旧结果文件不会自动迁移。
-- 方案清单只读：界面不提供「设为默认」，当前加载项由服务启动时的策略配置决定；候选方案要产生可对照的回放，需用 `npm run replay -- --config … --save` 生成结果。
+- 方案清单只读：界面不提供「设为默认」，当前加载项由服务启动时加载的策略文件决定；候选方案要产生可对照的回放，需用 `npm run replay -- --config … --save` 生成结果。

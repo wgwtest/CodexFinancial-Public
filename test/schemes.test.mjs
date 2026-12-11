@@ -1,4 +1,4 @@
-// 方案目录测试：配置枚举与校验清单、撮合口径与下单时点分离、方案清单接口。
+// 方案目录测试：策略文件枚举与校验清单、撮合口径与下单时点分离、方案清单接口。
 import assert from 'node:assert/strict';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -26,7 +26,7 @@ function windowVariant() {
   return variant;
 }
 
-test('方案目录枚举配置、标注当前加载项并保留无效配置的原因', async t => {
+test('方案目录枚举策略文件、标注当前加载项并保留无效配置的原因', async t => {
   const directory = await mkdtemp(path.join(tmpdir(), 'tradelab-schemes-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const active = path.join(directory, 'a-baseline.json');
@@ -56,7 +56,7 @@ test('方案目录枚举配置、标注当前加载项并保留无效配置的�
   assert.deepEqual(first.profiles, [{ id: '32', capital: 78784 }, { id: '64', capital: 157568 }]);
   assert.deepEqual([second.active, second.valid, second.id, second.version],
     [false, true, 'B7-High-Window', '2']);
-  // 校验失败但可解析的配置保留标识，便于界面指出是哪一条方案。
+  // 校验失败但可解析的策略文件保留标识，便于界面指出是哪一条方案。
   assert.equal(third.valid, false);
   assert.equal(third.id, 'B7-High-Unknown');
   assert.match(third.error, /rules 中有未知参数 betaMaxHlod/);
@@ -92,7 +92,7 @@ test('下单时点属于策略选择：不同 delay 同口径，不同费用参�
   assert.deepEqual(f.timing, { delay: 2 });
 });
 
-test('方案清单接口读取配置目录，不依赖行情', async t => {
+test('方案清单接口读取策略文件目录，不依赖行情', async t => {
   const dataDir = await mkdtemp(path.join(tmpdir(), 'tradelab-schemes-api-'));
   const server = createServer({ dataDir });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -133,7 +133,7 @@ test('方案页只读渲染：标注当前加载项、列出回放并给出切�
     },
   };
   const html = schemesPage(state);
-  assert.match(html, /共 2 个配置，当前加载 b7-high\.json。/);
+  assert.match(html, /共 2 个策略文件，当前加载 b7-high\.json。/);
   assert.match(html, /不提供「设为默认」/);
   assert.match(html, /<span class="badge record">当前加载<\/span>/);
   assert.match(html, /<span class="badge planned">候选<\/span>/);
