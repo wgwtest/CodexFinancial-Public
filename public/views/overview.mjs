@@ -45,19 +45,34 @@ function strategyPerformance(state) {
 const money = new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const signed = (value, format) => (value > 0 ? '+' : '') + format(value);
 
+export function backtestForm(state) {
+  const schemes = state.schemes?.strategies?.filter(scheme => scheme.valid) ?? [];
+  if (!schemes.length) return '';
+  const current = state.boot.strategyRuns.find(run => run.id === state.strategyView);
+  const preferred = schemes.find(scheme => scheme.id === current?.strategy && scheme.version === current?.version);
+  const selected = state.backtestStrategyFile ?? preferred?.file ?? state.schemes.active;
+  const options = schemes.map(scheme =>
+    `<option value="${esc(scheme.file)}" ${scheme.file === selected ? 'selected' : ''}>${esc(scheme.id)} v${esc(scheme.version)}</option>`).join('');
+  const { firstDate, snapshotDate } = state.boot;
+  const earliestThisYear = [firstDate, snapshotDate.slice(0, 4) + '-01-01'].sort().at(-1);
+  const dates = `min="${esc(firstDate)}" max="${esc(snapshotDate)}"`;
+  const busy = state.backtestPending;
+  return `<form class="backtest-form" id="backtest-form">
+    <label>策略<select name="strategyFile">${options}</select></label>
+    <label>模拟本金（元）<input name="capital" type="number" inputmode="decimal" step="0.01" min="0.01" required value="${esc(state.backtestCapital)}"></label>
+    <div class="backtest-dates">
+      <label>起始日期<input name="from" type="date" ${dates} value="${esc(state.backtestFrom ?? current?.from ?? earliestThisYear)}"></label>
+      <label>结束日期<input name="to" type="date" ${dates} value="${esc(state.backtestTo ?? current?.to ?? snapshotDate)}"></label>
+    </div>
+    <button class="primary" type="submit" ${busy ? 'disabled aria-busy="true"' : ''}>${busy ? '正在回测…' : '运行回测'}</button>
+  </form>`;
+}
+
 function tradePerformance(state) {
-  const { strategyRuns } = state.boot;
-  const selected = strategyRuns.find(run => run.id === state.strategyView);
-  const options = strategyRuns.map(run =>
-    `<option value="${esc(run.id)}" ${selected === run ? 'selected' : ''}>${esc(run.strategy)} v${esc(run.version)} · ${esc(run.profile)} 情景 · ${esc(run.from)} 至 ${esc(run.to)}</option>`).join('');
-  const picker = `<select id="strategy-trade-select" aria-label="策略成交回放">
-    <option value="" ${selected ? '' : 'selected'}>仅看行情</option>${options}</select>`;
   const book = state.tradeReplay?.books.find(row => row.id === state.strategyView);
-  if (!book || !selected) {
-    const message = strategyRuns.length ? '选择一份成交回放，就能查看交易指标。' : '当前股票还没有可查看的策略回放。';
+  if (!book) {
     return `<section class="strategy-empty" aria-label="策略绩效">
-      ${strategyRuns.length ? `<label>成交回放 ${picker}</label>` : ''}
-      <span>${message}</span><button class="secondary" data-page="schemes">查看方案</button>
+      <span>运行回测后显示策略绩效。</span><button class="secondary" data-page="schemes">查看历史回测</button>
     </section>`;
   }
 
@@ -65,32 +80,27 @@ function tradePerformance(state) {
   for (const trade of book.trades) fills[trade.kind]++;
   const tradedDays = new Set(book.trades.map(trade => trade.time.slice(0, 10))).size;
   const tone = book.net < 0 ? 'loss' : book.net > 0 ? 'gain' : '';
-  return `<section class="selected-performance score-strip strategy-performance" aria-label="策略绩效">
-    <div class="score-model">
-      <label class="score-eyebrow" for="strategy-trade-select">策略 · 成交回放</label>
-      <div class="score-model-picker">${picker}</div>
-      <span class="score-scope">${esc(selected.from)} — ${esc(selected.to)}</span>
-      <span class="score-kind">${state.boot.synthetic ? '合成演示' : '历史回测'} · 模拟本金 ${money.format(book.capital)} 元</span>
-    </div>
-    <div class="score-stat score-primary strategy-profit ${tone}" title="扣除交易费用及期末未平仓的估计退出成本">
-      <span class="score-label">扣费净盈亏</span>
-      <b id="strategy-net">${signed(book.net, v => money.format(v))} 元</b>
-      <small>净收益率 ${signed(book.returnPct, v => num(v))}% · 计入期末持仓估值</small>
-    </div>
-    <div class="score-stat">
-      <span class="score-label">模拟成交笔数</span>
-      <b id="strategy-fills">${book.trades.length} 笔</b>
-      <small>买入 ${fills.buy + fills.add} 笔（补仓 ${fills.add}） · 卖出 ${fills.sell} 笔</small>
-      <small>${tradedDays} 个交易日有成交</small>
-    </div>
-    <div class="score-stat">
-      <span class="score-label">最大回撤</span><b id="strategy-drawdown">${num(book.maxDDPct)}%</b>
-      <small>回测期间账户权益峰谷跌幅</small>
-    </div>
-    <div class="score-stat score-samples">
-      <span class="score-label">最高投入</span><b>${money.format(book.maxDeployed)} 元</b>
-      <small>期末持仓 ${book.finalShares} 股</small>
-    </div>
+  return `<section class="strategy-performance" aria-label="策略绩效">
+    <dl class="strategy-metrics">
+      <div class="strategy-metric">
+        <dt>初始本金</dt><dd>${money.format(book.capital).replace(/\.00$/, '')} <span>元</span></dd>
+      </div>
+      <div class="strategy-metric strategy-profit ${tone}" title="扣除交易费用及期末未平仓的估计退出成本">
+        <dt>扣费净盈亏</dt><dd id="strategy-net">${signed(book.net, v => money.format(v))} <span>元</span></dd>
+      </div>
+      <div class="strategy-metric strategy-profit ${tone}" title="扣费净盈亏除以初始本金">
+        <dt>净收益率</dt><dd id="strategy-return">${signed(book.returnPct, v => num(v))}%</dd>
+      </div>
+      <div class="strategy-metric" title="买入 ${fills.buy + fills.add} 笔（含补仓 ${fills.add} 笔） · 卖出 ${fills.sell} 笔 · ${tradedDays} 个交易日有成交">
+        <dt>模拟成交</dt><dd id="strategy-fills">${book.trades.length} <span>笔</span></dd>
+      </div>
+      <div class="strategy-metric" title="回测期间账户权益峰谷跌幅">
+        <dt>最大回撤</dt><dd id="strategy-drawdown">${num(book.maxDDPct)}%</dd>
+      </div>
+      <div class="strategy-metric" title="期末持仓 ${book.finalShares} 股">
+        <dt>最高投入</dt><dd>${money.format(book.maxDeployed)} <span>元</span></dd>
+      </div>
+    </dl>
   </section>`;
 }
 

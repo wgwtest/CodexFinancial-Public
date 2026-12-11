@@ -2,6 +2,7 @@
 // 只在行情为合成快照时使用，不访问文件系统，也不依赖 HTTP。
 import { resolveBacktestInput, runBacktest } from './backtest-service.mjs';
 import { mapBacktestReplay } from './mappers/backtest-replay.mjs';
+import { legacyReplayPresets } from '../strategy/legacy-replay-presets.mjs';
 
 const cache = new WeakMap();
 
@@ -21,7 +22,7 @@ export function demoReplay(market, strategy) {
     from: market.firstDate,
     to: market.snapshotDate,
     source: '合成示例行情 · 五分钟撮合代理',
-    books: Object.keys(strategy.profiles).map(profileId =>
+    books: Object.keys(legacyReplayPresets(strategy)).map(profileId =>
       mapBacktestReplay(profileId, runBacktest(input, { strategy, profileId }))),
   };
   cache.set(market, { strategy, replay });

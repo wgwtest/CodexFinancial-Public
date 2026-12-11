@@ -15,6 +15,7 @@ import { createSourceDigest } from '../storage/source-digest.mjs';
 import { createStrategyRepository } from '../storage/strategy-repository.mjs';
 import { digest } from '../shared/digest.mjs';
 import { validateStrategy } from '../strategy/backtest.mjs';
+import { legacyReplayPresets } from '../strategy/legacy-replay-presets.mjs';
 
 const ROOT = new URL('../', import.meta.url);
 const defaultStrategy = validateStrategy(
@@ -27,7 +28,7 @@ test('v2 配置按分组拒绝未知参数、非法值与错误的撮合设置',
   unknown.rules.betaMaxHlod = 1;
   assert.throws(() => replay('32', unknown), /rules 中有未知参数 betaMaxHlod/);
 
-  const badWeight = structuredClone(defaultStrategy);
+  const badWeight = { ...structuredClone(defaultStrategy), profiles: legacyReplayPresets(defaultStrategy) };
   badWeight.profiles['32'].rules.betaWeights[0] = -.1;
   assert.throws(() => replay('32', badWeight), /profiles\.32\.rules\.betaWeights/);
 
@@ -106,7 +107,7 @@ test('行情缓存直接回测、保存、同口径对比和独立快照读取',
   assert.equal(first.report.input.executionResolution, '30分钟撮合');
   assert.ok(first.backtest.trades.length > 0);
   const a = save(first);
-  const variant = structuredClone(defaultStrategy);
+  const variant = { ...structuredClone(defaultStrategy), profiles: legacyReplayPresets(defaultStrategy) };
   variant.version = '2';
   variant.profiles['32'].rules.betaWeights[0] = .13;
   const b = save(report(variant));

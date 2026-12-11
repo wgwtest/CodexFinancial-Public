@@ -4,7 +4,7 @@ import { createApiClient } from './api/client.mjs';
 import { createAppStore } from './state/app-store.mjs';
 import { esc } from './state/format.mjs';
 import { shell } from './views/shell.mjs';
-import { overview } from './views/overview.mjs';
+import { backtestForm, overview } from './views/overview.mjs';
 import { ledger, recordsTable } from './views/ledger.mjs';
 import { schemesPage } from './views/schemes.mjs';
 import { methodsPage } from './views/methods.mjs';
@@ -88,7 +88,7 @@ function render() {
     : state.page === 'schemes' ? schemesPage(state)
       : state.page === 'ledger' ? ledger(state, table())
         : overview(state, chartMarkup(state));
-  $('#app').innerHTML = shell(state, body);
+  $('#app').innerHTML = shell(state, body, state.page === 'overview' ? backtestForm(state) : '');
   $('#refresh').onclick = () => load().then(() => toast('已重新读取本地策略文件')).catch(e => toast(e.message));
   $('#new-record').onclick = () => openForm({ state, api, actions, reload: load, toast });
   $('#instrument-select').onchange = e => location.assign(api.instrumentUrl(e.target.value));
@@ -103,28 +103,62 @@ function openRecord(id) {
   openDetail(state.allRows.find(r => r.id === id), { api, reload: load, toast });
 }
 
+function rememberReplay(id) {
+  const url = new URL(location.href);
+  url.searchParams.set('strategy', id);
+  history.replaceState(null, '', url);
+}
+
+function openReplay(id) {
+  rememberReplay(id);
+  actions.openRun(id);
+}
+
+function bindBacktestForm(form) {
+  const names = { strategyFile: 'backtestStrategyFile', capital: 'backtestCapital', from: 'backtestFrom', to: 'backtestTo' };
+  const button = form.querySelector('[type="submit"]');
+  const busy = value => {
+    actions.setBacktestForm({ backtestPending: value });
+    const activeButton = $('#backtest-form [type="submit"]');
+    if (!activeButton) return;
+    activeButton.disabled = value;
+    activeButton.setAttribute('aria-busy', String(value));
+    activeButton.textContent = value ? '正在回测…' : '运行回测';
+  };
+  form.oninput = e => {
+    const field = names[e.target.name];
+    if (field) actions.setBacktestForm({ [field]: e.target.value });
+  };
+  form.onsubmit = async e => {
+    e.preventDefault();
+    if (button.disabled || state.backtestPending) return;
+    const data = new FormData(form);
+    const command = {
+      strategyFile: data.get('strategyFile'), capital: Number(data.get('capital')),
+      from: data.get('from') || undefined, to: data.get('to') || undefined,
+    };
+    busy(true);
+    try {
+      const run = await api.runBacktest(command);
+      actions.addBacktestRun(run);
+      openReplay(run.id);
+    } catch (error) {
+      toast(error.message);
+    } finally {
+      busy(false);
+    }
+  };
+}
+
 function bindDashboard() {
+  const form = $('#backtest-form');
+  if (form) bindBacktestForm(form);
   document.querySelectorAll('[data-timeframe]').forEach(el => {
     el.onclick = () => actions.setTimeframe(el.dataset.timeframe);
   });
-  if ($('#strategy-trade-select')) {
-    $('#strategy-trade-select').onchange = e => {
-      const next = e.target.value;
-      if (next && !state.boot.strategyRuns.some(run => run.id === next)) return;
-      actions.selectStrategyView(next);
-      const url = new URL(location.href);
-      url.searchParams.set('strategy', next);
-      history.replaceState(null, '', url);
-    };
-  }
   if ($('#model-select')) $('#model-select').onchange = e => actions.selectMethod(e.target.value);
   document.querySelectorAll('.scheme-grid [data-run]').forEach(el => {
-    el.onclick = () => {
-      const url = new URL(location.href);
-      url.searchParams.set('strategy', el.dataset.run);
-      history.replaceState(null, '', url);
-      actions.openRun(el.dataset.run);
-    };
+    el.onclick = () => openReplay(el.dataset.run);
   });
   if ($('#experiment-select')) $('#experiment-select').onchange = e => actions.selectExperiment(e.target.value);
   document.querySelectorAll('[data-range]').forEach(el => {

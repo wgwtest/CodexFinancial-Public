@@ -11,6 +11,7 @@ import { demoMarket } from './market/adapters/synthetic-market.mjs';
 import { createBacktestRepository } from './storage/backtest-repository.mjs';
 import { createPersonalRepository } from './storage/personal-repository.mjs';
 import { createStrategyRepository } from './storage/strategy-repository.mjs';
+import { createSourceDigest } from './storage/source-digest.mjs';
 import {
   backtestDirectory, marketDirectory, openBacktestDirectory, openPersonalStore, personalDirectory,
 } from './storage/paths.mjs';
@@ -51,6 +52,7 @@ export function createServer({
   return createApp({
     handleApi: createApiHandler({
       markets, backtests, personal, strategy, strategyRepository, validateStrategy,
+      sourceDigest: createSourceDigest(new URL('./', import.meta.url)),
     }),
     handleAsset: createAssetHandler({
       publicDirectory: path.join(ROOT, 'public'),

@@ -9,6 +9,9 @@ export const percent = v => v === null || v === undefined ? '—' : (v * 100).to
 
 export const time = v => v?.slice(11, 16) || '—';
 
+const yuan = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 });
+export const capitalLabel = value => Number.isFinite(value) ? `本金 ${yuan.format(value)} 元` : '模拟回放';
+
 const icons = {
   grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
   list: '<path d="M9 5h12M9 12h12M9 19h12M3 5h1M3 12h1M3 19h1"/>',

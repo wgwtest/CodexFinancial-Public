@@ -56,7 +56,7 @@ export function chartMarkup(state) {
     ? `<label><input type="checkbox" id="toggle-sector" ${state.showSector !== false ? 'checked' : ''}>示例板块</label>` : '';
   const latestLabel = replay ? '回放收盘价' : state.boot?.quote?.live ? '最新价' : '最新收盘价';
   return `<div class="market-toolbar"><div class="timeframes" role="group" aria-label="K线周期">${timeframes}</div><div class="indicator-options"><label><input type="checkbox" id="toggle-relative" ${relative ? 'checked' : ''}>百分比对比（切换刻度）</label>${indexChoice}<label><input type="checkbox" id="toggle-benchmark" ${state.showBenchmark !== false ? 'checked' : ''}>${relative ? marketName : '对照指数'}</label>${sectorToggle}<label title="历史价格均线，不是预测"><input type="checkbox" id="toggle-ma" ${state.showMA ? 'checked' : ''}>均线</label><label ${replay ? 'hidden' : ''} title="日线不叠加小时预测"><input type="checkbox" id="toggle-forecast" ${state.showForecast ? 'checked' : ''} ${daily ? 'disabled' : ''}>预测对照</label><button class="chart-reset" id="reset-chart">重置视野</button></div></div>
- <div class="explicit-legend" aria-label="图表说明"><span><i class="candle-key"></i><b>${esc(state.boot.name)} K线 · ${relative ? '涨跌幅 %' : '右轴 / 元'}</b></span><span class="benchmark-legend"><i class="${!relative && state.indexChoice !== 'market' ? 'sector-key' : 'benchmark-key'}"></i><b>${relative ? '示例大盘' : indexName + ' · 左轴 / 点'}</b></span>${relative ? '<span class="sector-legend"><i class="sector-key"></i><b>示例板块</b></span>' : ''}<span id="relationship-summary"></span>${showForecastControls ? '<span><i class="forecast-key"></i><b>预测价</b></span><span><i class="actual-line-key"></i><b>实际终点</b></span>' : ''}</div>
+ ${replay ? '' : `<div class="explicit-legend" aria-label="图表说明"><span><i class="candle-key"></i><b>${esc(state.boot.name)} K线 · ${relative ? '涨跌幅 %' : '右轴 / 元'}</b></span><span class="benchmark-legend"><i class="${!relative && state.indexChoice !== 'market' ? 'sector-key' : 'benchmark-key'}"></i><b>${relative ? '示例大盘' : indexName + ' · 左轴 / 点'}</b></span>${relative ? '<span class="sector-legend"><i class="sector-key"></i><b>示例板块</b></span>' : ''}<span id="relationship-summary"></span>${showForecastControls ? '<span><i class="forecast-key"></i><b>预测价</b></span><span><i class="actual-line-key"></i><b>实际终点</b></span>' : ''}</div>`}
  <div class="comparison-panel" ${showForecastControls ? '' : 'hidden'}><div class="comparison-head"><button id="compare-prev" aria-label="上一条预测">‹</button><span id="compare-position"></span><button id="compare-next" aria-label="下一条预测">›</button></div><div id="compare-values" class="compare-values">${comparisonValues(focus)}</div><button id="compare-details" class="compact-details" ${focus ? '' : 'disabled'}>单笔详情</button></div>
  ${replay ? tradeReadoutMarkup() : ''}
  <div class="chart-latest-price" aria-label="最新行情价格">${latestLabel} <strong>${price(replay ? replayClose?.close : state.boot?.quote?.price)}</strong> 元 <small>${esc(replay ? replayClose?.time : state.boot?.quote?.asOf ?? '')} 北京时间 · ${replay ? esc(state.tradeReplay.source) : esc(state.boot.quote.source)}</small></div><div class="ohlc-strip" id="ohlc-values">正在读取K线…</div><div id="market-chart" class="candle-chart" role="img" aria-label="${esc(state.boot.name)} ${state.timeframe}蜡烛图，右轴为股价元；对照指数使用左轴点数${replay ? '；标记显示模拟买入、补仓和卖出' : showForecastControls ? '；橙色虚线为预测，蓝色圆点为实际终点' : ''}"></div><div class="market-chart-bottom"><span id="candle-provenance">K线 · 北京时间 · 不复权</span><a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">TradingView Lightweight Charts™</a></div>`;
@@ -93,11 +93,13 @@ export function mountChart({ state, actions, onForecastDetail }) {
   el.setAttribute('aria-label', relative ? '同起点涨跌幅，共用百分比刻度'
     : state.boot.name + '股价右轴元，' + (selectedIndex?.name ?? '对照指数') + '左轴点');
   const summary = document.querySelector('#relationship-summary');
-  summary.textContent = (relative ? '比较基准 ' + common.referenceTime.slice(5, 16) + ' · ' : '') +
-    (common.start ? '共同区间相关：上证 ' + (common.marketCorrelation?.toFixed(2) ?? '—') +
-      ' / 软件 ' + (common.sectorCorrelation?.toFixed(2) ?? '—') + ' · ' + common.intervals + '段'
-      : '该范围暂无三者共同数据，保留已有走势');
-  summary.title = '全部历史保留，涨跌幅统一按标注时刻归零；基准之前也显示。相关系数只用三者共同已完成K线，不代表预测能力或领先滞后。';
+  if (summary) {
+    summary.textContent = (relative ? '比较基准 ' + common.referenceTime.slice(5, 16) + ' · ' : '') +
+      (common.start ? '共同区间相关：上证 ' + (common.marketCorrelation?.toFixed(2) ?? '—') +
+        ' / 软件 ' + (common.sectorCorrelation?.toFixed(2) ?? '—') + ' · ' + common.intervals + '段'
+        : '该范围暂无三者共同数据，保留已有走势');
+    summary.title = '全部历史保留，涨跌幅统一按标注时刻归零；基准之前也显示。相关系数只用三者共同已完成K线，不代表预测能力或领先滞后。';
+  }
   chart = createChart(el, {
     autoSize: true,
     layout: { background: { type: 'solid', color: '#fffefa' }, textColor: '#778575', fontFamily: 'Consolas, Microsoft YaHei, sans-serif', fontSize: 11, attributionLogo: true },
@@ -219,7 +221,7 @@ export function mountChart({ state, actions, onForecastDetail }) {
     sectorToggle.onchange = e => {
       actions.setChartState({ showSector: e.target.checked });
       sector.applyOptions({ visible: e.target.checked });
-      document.querySelector('.sector-legend').classList.toggle('benchmark-off', !e.target.checked);
+      document.querySelector('.sector-legend')?.classList.toggle('benchmark-off', !e.target.checked);
     };
   }
   document.querySelector('.sector-legend')?.classList.toggle('benchmark-off', state.showSector === false);
@@ -229,9 +231,9 @@ export function mountChart({ state, actions, onForecastDetail }) {
     actions.setChartState({ showBenchmark: e.target.checked });
     benchmark.applyOptions({ visible: e.target.checked });
     chart.applyOptions({ leftPriceScale: { visible: !relative && e.target.checked && benchmarkRows.length > 0 } });
-    document.querySelector('.benchmark-legend').classList.toggle('benchmark-off', !e.target.checked);
+    document.querySelector('.benchmark-legend')?.classList.toggle('benchmark-off', !e.target.checked);
   };
-  document.querySelector('.benchmark-legend').classList.toggle('benchmark-off', state.showBenchmark === false || !benchmarkRows.length);
+  document.querySelector('.benchmark-legend')?.classList.toggle('benchmark-off', state.showBenchmark === false || !benchmarkRows.length);
   document.querySelector('#toggle-ma').onchange = e => {
     actions.setChartState({ showMA: e.target.checked });
     mas.forEach(series => series.applyOptions({ visible: e.target.checked }));

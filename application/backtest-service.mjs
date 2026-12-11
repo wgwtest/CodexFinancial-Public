@@ -6,6 +6,8 @@ import { conservativeExecution } from '../strategy/execution/conservative-execut
 import { toBacktestInput, validateBacktestDays } from '../market/adapters/backtest-input.mjs';
 import { digest } from '../shared/digest.mjs';
 import { mapBacktestReplay } from './mappers/backtest-replay.mjs';
+import { validDate } from '../market/contracts/instrument-catalog.mjs';
+import { invalidInput, notFound } from './errors.mjs';
 
 /** 引擎溯源文件：账本、引擎、撮合适配器与共享价格函数。 */
 export const ENGINE_FILES = [
@@ -22,9 +24,8 @@ export function resolveBacktestInput(market) {
 }
 
 /** 在已转换的交易日上运行回测并返回引擎结果。 */
-export function runBacktest(input, { strategy, profileId, from, to }) {
+export function runBacktest(input, { strategy, capital, profileId, from, to }) {
   validateStrategy(strategy);
-  if (!Object.hasOwn(strategy.profiles, profileId)) throw new Error('策略文件中没有资金情景 ' + profileId);
   const days = input.days;
   validateBacktestDays(days);
   const start = days.findIndex(day => !from || day.date >= from);
@@ -33,7 +34,7 @@ export function runBacktest(input, { strategy, profileId, from, to }) {
   if (days.slice(start, end + 1).some(day => !(day.atrBefore > 0))) {
     throw new Error('回测区间缺少已完成交易日的 ATR 预热数据');
   }
-  return runStrategyBacktest(days, { strategy, profileId, start, end });
+  return runStrategyBacktest(days, { strategy, capital, profileId, start, end });
 }
 
 /**
@@ -42,8 +43,8 @@ export function runBacktest(input, { strategy, profileId, from, to }) {
  * @param {object} options
  * @param {(files: string[]) => string} options.sourceDigest 源码指纹端口
  */
-export function runBacktestReport(input, { strategy, profileId, from, to, source, symbol, sourceDigest }) {
-  const backtest = runBacktest(input, { strategy, profileId, from, to });
+export function runBacktestReport(input, { strategy, capital, profileId, from, to, source, symbol, sourceDigest }) {
+  const backtest = runBacktest(input, { strategy, capital, profileId, from, to });
   const { config, summary, trades } = backtest;
   const bars = input.days.filter(day => day.date >= summary.from && day.date <= summary.to).flatMap(day => day.b);
   const fine = config.execution.fineExecution ? bars.filter(bar => bar.fine?.length).length : 0;
@@ -55,7 +56,9 @@ export function runBacktestReport(input, { strategy, profileId, from, to, source
     backtest,
     report: {
       source,
-      strategy: { id: strategy.id, version: strategy.version, profile: profileId, rules: strategy.ruleSet },
+      strategy: { id: strategy.id, version: strategy.version,
+        profile: capital === undefined ? profileId : capital % 10000 === 0 ? `${capital / 10000}万元` : `${capital}元`,
+        rules: strategy.ruleSet },
       input: {
         symbol, digest: digest(input.days), engineHash: sourceDigest(ENGINE_FILES),
         rulesHash: sourceDigest(ruleSets[strategy.ruleSet].files.map(file => 'strategy/' + file)),
@@ -64,6 +67,37 @@ export function runBacktestReport(input, { strategy, profileId, from, to, source
       config, execution: effectiveExecution, summary, trades,
     },
   };
+}
+
+/** 由网页提交策略、区间与模拟本金，使用当前市场缓存运行回测。 */
+export function runCapitalBacktest({ market, backtests, strategyRepository, sourceDigest, command }) {
+  const { strategyFile, capital } = command;
+  const cents = typeof capital === 'number' ? Math.round(capital * 100) : NaN;
+  if (!Number.isSafeInteger(cents) || cents <= 0 || cents / 100 !== capital) {
+    throw invalidInput('模拟本金须为大于零的人民币金额，最多两位小数');
+  }
+  const entry = strategyRepository.list().find(item => item.file === strategyFile);
+  if (!entry) throw notFound('未找到所选策略文件');
+  if (entry.error) throw invalidInput(entry.error);
+  let strategy;
+  try {
+    strategy = validateStrategy(entry.config);
+  } catch (error) {
+    throw invalidInput(error.message);
+  }
+  const input = resolveBacktestInput(market);
+  const ready = input.days.find(day => day.atrBefore > 0)?.date;
+  if (!ready) throw invalidInput('当前行情不足以完成指标预热');
+  const defaultFrom = [ready, market.requestedFrom, market.snapshotDate.slice(0, 4) + '-01-01'].filter(Boolean).sort().at(-1);
+  const from = command.from ?? defaultFrom, to = command.to ?? market.snapshotDate;
+  if (!validDate(from) || !validDate(to) || from < ready || from > to || to > market.snapshotDate ||
+      !input.days.some(day => from <= day.date && day.date <= to)) {
+    throw invalidInput(`回测日期须在 ${ready} 至 ${market.snapshotDate} 内，且包含交易日`);
+  }
+  const result = runBacktestReport(input, {
+    strategy, capital, from, to, symbol: market.symbol, source: market.quote.source, sourceDigest,
+  });
+  return saveBacktestResult(backtests, { ...result, market });
 }
 
 /**

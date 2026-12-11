@@ -1,5 +1,6 @@
-// 成交回放叠加层：成交标记、图例与逐笔详情。
+// 成交回放叠加层：成交标记与逐笔详情。
 // 只读取状态；选中成交通过 store action 记录，不直接修改共享状态。
+import { capitalLabel } from '../state/format.mjs';
 const marks = {
   buy: { label: '首仓买入', symbol: '买', color: '#155aba' },
   add: { label: '补仓买入', symbol: '补', color: '#137c60' },
@@ -13,11 +14,8 @@ const money = new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 2, maximum
 const signed = value => (value > 0 ? '+' : '') + money.format(value);
 
 export function tradeReadoutMarkup() {
-  const legend = Object.entries(marks).map(([kind, mark]) =>
-    `<span class="trade-${kind}"><b aria-hidden="true">${mark.symbol}</b> ${mark.label}</span>`).join('');
-  return `<div class="strategy-overview">
+  return `<div class="strategy-overview" hidden>
    <span id="trade-summary" role="status" hidden></span>
-   <div class="trade-legend" aria-label="成交图例">${legend}</div>
    <div id="trade-comparison" class="trade-comparison" hidden></div>
  </div>
  <div class="trade-readout" aria-label="模拟成交详情">
@@ -160,22 +158,19 @@ export function mountTradeOverlay({ chart, candles, state, actions, bars, stamp,
   summary.textContent = unmatched ? `${unmatched} 笔成交缺少对应 K 线` : '';
   const comparison = document.querySelector('#trade-comparison');
   const others = replay.comparisons ?? [];
+  summary.parentElement.hidden = unmatched === 0 && others.length === 0;
   if (others.length) {
     comparison.hidden = false;
     const label = document.createElement('span');
     label.className = 'trade-comparison-label';
     label.textContent = `同口径对照 ${others.length} 个方案`;
     comparison.replaceChildren(label, ...others.map(other => {
-      const row = document.createElement('button');
-      row.type = 'button';
+      const row = document.createElement('span');
       row.className = 'trade-comparison-row';
-      row.dataset.run = other.id;
-      row.title = '切换到此回放';
       const timing = other.timing?.delay === undefined ? '' : ` · 下单时点 +${other.timing.delay}`;
-      row.textContent = `${other.strategy} v${other.version} · ${other.profile} 情景 · 扣费收益 ` +
+      row.textContent = `${other.strategy} v${other.version} · ${capitalLabel(other.metrics.capital)} · 扣费收益 ` +
         `${signed(100 * other.metrics.net / other.metrics.capital)}% · 最大回撤 ` +
         `${money.format(other.metrics.maxDDPct)}% · 最高投入 ${money.format(other.metrics.maxDeployed)} 元${timing}`;
-      row.onclick = () => actions.selectStrategyView(other.id);
       return row;
     }));
   }

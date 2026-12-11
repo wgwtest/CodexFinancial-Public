@@ -5,6 +5,7 @@ import { readInstrumentCatalog } from '../../market/adapters/file-instrument-cat
 import { createMarketRepository } from '../../market/adapters/file-market-repository.mjs';
 import { createStrategyRepository } from '../../storage/strategy-repository.mjs';
 import { validateStrategy } from '../../strategy/backtest.mjs';
+import { legacyReplayPresets } from '../../strategy/legacy-replay-presets.mjs';
 import { marketDirectory } from '../../storage/paths.mjs';
 
 const catalog = readInstrumentCatalog(new URL('../../market/config/instruments.json', import.meta.url));
@@ -38,7 +39,7 @@ export function variant(overrides = {}, profileOverrides = {}) {
     execution: { ...baseStrategy.execution, ...(overrides.execution ?? {}) },
     profiles: {},
   };
-  for (const [id, profile] of Object.entries(baseStrategy.profiles)) {
+  for (const [id, profile] of Object.entries(legacyReplayPresets(baseStrategy))) {
     const patch = profileOverrides[id] ?? {};
     next.profiles[id] = {
       ...profile,

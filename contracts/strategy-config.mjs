@@ -1,5 +1,5 @@
 // StrategyConfig/v2 机器合同。
-// 参数按 rules、risk、execution、profiles 分组，各自独立校验；
+// 参数按 rules、risk、execution 分组。旧文件的 profiles 仅用于历史复现。
 // 不保留 v1 扁平格式读取，旧字段一律视为未知参数并拒绝。
 export const STRATEGY_CONFIG_SCHEMA = 'StrategyConfig/v2';
 
@@ -53,6 +53,7 @@ export function validateStrategyConfig(config, registry) {
   validateParameterGroup(config.rules, rulesSchema, 'rules');
   validateParameterGroup(config.risk, riskSchema, 'risk');
   validateParameterGroup(config.execution, registry.executionSchema, 'execution');
+  if (config.profiles === undefined) return config;
   if (!isObject(config.profiles) || !Object.keys(config.profiles).length) {
     throw new Error('策略文件需要至少一个资金情景');
   }
@@ -68,16 +69,13 @@ export function validateStrategyConfig(config, registry) {
   return config;
 }
 
-/** 把策略文件与资金情景合并为引擎可直接使用的分组配置。 */
-export function resolveStrategyConfig(config, profileId) {
-  if (!Object.hasOwn(config.profiles, profileId)) throw new Error('策略文件中没有资金情景 ' + profileId);
-  const profile = config.profiles[profileId];
-  const merge = key => ({ ...(config[key] ?? {}), ...(profile[key] ?? {}) });
+/** 合并策略规则与历史复现所需的规则覆盖。本金由运行端单独提供。 */
+export function resolveStrategyConfig(config, overrides = {}) {
+  const merge = key => ({ ...config[key], ...overrides[key] });
   return {
     id: config.id,
     version: config.version,
     ruleSet: config.ruleSet,
-    capital: profile.capital,
     rules: merge('rules'),
     risk: merge('risk'),
     execution: merge('execution'),

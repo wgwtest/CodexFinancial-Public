@@ -1,12 +1,13 @@
 // 前端状态 Store：页面状态、请求结果与 DTO 缓存的唯一所有者。
 // 视图和图表只读取状态并调用 action，不直接修改共享对象。
 const PAGE_SIZE = 50;
+const DEFAULT_CAPITAL = 100000;
 
 /**
  * @param {object} initial 初始状态
  */
 export function createAppStore(initial) {
-  const state = { ...initial };
+  const state = { backtestCapital: String(DEFAULT_CAPITAL), ...initial };
   const listeners = new Set();
 
   /**
@@ -25,14 +26,16 @@ export function createAppStore(initial) {
     applyBootstrap(boot, catalog) {
       const active = state.schemes?.strategies?.find(strategy => strategy.active);
       const isActive = run => run.strategy === active?.id && run.version === active?.version;
-      const defaultRun = boot.strategyRuns.find(run => isActive(run) && run.profile === '32')
-        ?? boot.strategyRuns.find(isActive) ?? boot.strategyRuns[0];
-      const strategyView = state.strategyView === '' || boot.strategyRuns.some(run => run.id === state.strategyView)
-        ? state.strategyView : defaultRun?.id ?? null;
+      const defaultRuns = boot.strategyRuns.filter(run => run.metrics?.capital === DEFAULT_CAPITAL);
+      const defaultRun = defaultRuns.find(isActive) ?? defaultRuns[0];
+      const selected = boot.strategyRuns.find(run => run.id === state.strategyView) ?? defaultRun;
+      const strategyView = selected?.id ?? null;
       patch({
         boot, catalog,
         strategyView,
         timeframe: !state.boot && strategyView ? '1d' : state.timeframe,
+        backtestCapital: !state.boot && Number.isFinite(selected?.metrics?.capital)
+          ? String(selected.metrics.capital) : state.backtestCapital,
         rangeTo: state.rangeTo || boot.snapshotDate,
         rangeFrom: state.rangeTo ? state.rangeFrom : boot.firstDate,
       }, { silent: true });
@@ -40,6 +43,13 @@ export function createAppStore(initial) {
 
     /** 写入策略方案目录。 */
     applySchemes(schemes) { patch({ schemes }, { silent: true }); },
+
+    setBacktestForm(fields) { patch(fields, { silent: true }); },
+
+    addBacktestRun(run) {
+      const strategyRuns = [run, ...state.boot.strategyRuns.filter(row => row.id !== run.id)];
+      patch({ boot: { ...state.boot, strategyRuns, strategyReplay: true } }, { silent: true });
+    },
 
     /** 写入预测分析结果与对应 K 线。 */
     applyAnalysis(analysis, candles) {
@@ -60,21 +70,20 @@ export function createAppStore(initial) {
 
     setTimeframe(timeframe) { patch({ timeframe }, { reload: true }); },
 
-    /** 切换成交回放；首次开启时回到日线。 */
-    selectStrategyView(id) {
-      patch({
-        strategyView: id,
-        timeframe: !state.strategyView && id ? '1d' : state.timeframe,
-        focusTradeTime: null,
-      }, { reload: true });
-    },
-
-    /** 从方案页直接打开某个已保存回放。 */
+    /** 打开回放时，顶栏同步显示该次运行的输入。 */
     openRun(id) {
+      const run = state.boot.strategyRuns.find(item => item.id === id);
+      if (!run) return;
+      const scheme = state.schemes?.strategies?.find(item => item.id === run.strategy && item.version === run.version);
+      const capital = run.metrics?.capital ?? scheme?.profiles?.find(profile => profile.id === run.profile)?.capital;
       patch({
         page: 'overview', strategyView: id,
         timeframe: !state.strategyView && id ? '1d' : state.timeframe,
         focusTradeTime: null,
+        backtestCapital: Number.isFinite(capital) ? String(capital) : state.backtestCapital,
+        backtestStrategyFile: scheme?.file ?? null,
+        backtestFrom: run.from,
+        backtestTo: run.to,
       }, { reload: true });
     },
 

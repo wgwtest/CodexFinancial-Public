@@ -29,6 +29,7 @@ export function createApiClient(symbol) {
     experiments: () => requestJson('/api/experiments'),
     experiment: query => requestJson('/api/experiment', { params: query }),
     strategyTrades: run => requestJson('/api/strategy-trades', { params: { run } }),
+    runBacktest: command => requestJson('/api/backtests', { method: 'POST', body: command }),
     candles: query => requestJson('/api/candles', { params: query }),
     createRecord: command => requestJson('/api/records', { method: 'POST', body: command }),
     createEvaluation: command => requestJson('/api/evaluations', { method: 'POST', body: command }),

@@ -39,14 +39,14 @@ npm run market:sync -- 2026-01-01 2026-12-09
 
 ## B7-High 回测
 
-[正式策略文档（Word）](docs/B7-High.docx)记录了入场、加仓、止盈止损和两个固定本金情景。回测引擎使用 100 股交易单位、T+1、佣金税费及保守成交假设。32 手、64 手指两组模拟本金的折算口径。
+[正式策略文档（Word）](docs/B7-High.docx)记录了入场、加仓、止盈止损及历史回测口径。回测引擎使用 100 股交易单位、T+1、佣金税费及保守成交假设。网页在「走势」页输入模拟本金（默认 100,000 元），点击「运行回测」，结果自动保存到本机。命令行可用 `--capital` 传入本金。
 
 ```sh
 npm test
-npm run replay -- --demo 32
-npm run replay -- --symbol 002368.SZ 32 2026-01-05 2026-12-09 --save
-npm run replay -- --symbol 002415.SZ 32 2026-01-05 2026-12-09 --save
-npm run replay -- path/to/days.json 64 2026-01-05 2026-12-08
+npm run replay -- --demo --capital 100000
+npm run replay -- --symbol 002368.SZ --capital 100000 2026-01-05 2026-12-09 --save
+npm run replay -- --symbol 002415.SZ --capital 100000 2026-01-05 2026-12-09 --save
+npm run replay -- path/to/days.json --capital 200000 2026-01-05 2026-12-08
 ```
 
 当前缓存提供日线及 30 分钟撮合数据。回测入口从已完成交易日计算 ATR，并核对除权参考价；遇到缺失分钟线、未同步的公司行为或预热不足时会停止并标明原因。自备输入可加五分钟数据，结果会注明实际撮合粒度。
@@ -60,14 +60,15 @@ npm run replay -- path/to/days.json 64 2026-01-05 2026-12-08
 策略文件格式为 `StrategyConfig/v2`，参数按分组独立校验，不保留旧版扁平字段：
 
 - `ruleSet`：规则集合标识，如 `ladder`。
-- `rules`：入场、加仓、窗口结构与仓位规模。
+- `rules`：入场、加仓、窗口结构与仓位规模。`betaWeights` 第一个数为首仓比例，后续数值依次对应各档补仓比例。
 - `risk`：风险预算、退出方式、冷却与账户风控。
 - `execution`：撮合延迟、滑点、最低佣金和历史税费口径。对比策略时保持这些设置一致。
-- `profiles`：资金情景。各情景的 `capital` 是本金，`rules.betaWeights` 第一个数是首仓比例，其余依次为补仓比例。情景可按 `rules`、`risk`、`execution` 覆盖通用参数，同名数组会整组替换。未知参数、错拼字段、跨分组同名参数和不合法的值都会在回测前报错。
+
+模拟本金由每次回测独立传入。改动本金会按同一套仓位规则计算可成交手数。旧 `profiles` 输入和 `32`、`64` 命令行档位保留用于复现历史回测。
 
 ```sh
-npm run replay -- --config ./b7-v2.json --symbol 002368.SZ 32 2026-01-05 2026-12-09 --save
-npm run replay -- --config ./b7-v2.json path/to/days.json 64 2026-01-05 2026-12-08
+npm run replay -- --config ./b7-v2.json --symbol 002368.SZ --capital 100000 2026-01-05 2026-12-09 --save
+npm run replay -- --config ./b7-v2.json path/to/days.json --capital 200000 2026-01-05 2026-12-08
 ```
 
 结果带策略 ID、版本、资金情景、实际生效参数和数据指纹。规则集合只产生交易意图，撮合适配器只产生成交，账本唯一拥有现金、持仓与成本事实。新规则实现 `StrategyRuleSet/v1` 合同后，在 [strategy/rules/registry.mjs](strategy/rules/registry.mjs) 注册即可复用撮合与结果展示，无需修改引擎。

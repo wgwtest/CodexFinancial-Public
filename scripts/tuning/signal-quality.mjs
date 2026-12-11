@@ -7,6 +7,7 @@ import { readInstrumentCatalog } from '../../market/adapters/file-instrument-cat
 import { createMarketRepository } from '../../market/adapters/file-market-repository.mjs';
 import { createStrategyRepository } from '../../storage/strategy-repository.mjs';
 import { validateStrategy } from '../../strategy/backtest.mjs';
+import { legacyReplayPresets } from '../../strategy/legacy-replay-presets.mjs';
 import { marketDirectory } from '../../storage/paths.mjs';
 
 const ROOT = new URL('../../', import.meta.url);
@@ -23,7 +24,7 @@ function variant(overrides = {}, profileRules = {}) {
     risk: { ...windowStrategy.risk, ...(overrides.risk ?? {}) },
     profiles: {},
   };
-  for (const [id, profile] of Object.entries(windowStrategy.profiles)) {
+  for (const [id, profile] of Object.entries(legacyReplayPresets(windowStrategy))) {
     next.profiles[id] = { ...profile, rules: { ...(profile.rules ?? {}), ...(profileRules.rules ?? {}) } };
   }
   return validateStrategy(next);

@@ -4,6 +4,7 @@ import {
   bootstrapView, candleFrame, experimentDetail, experimentList, forecastRows, strategyReplay,
 } from '../application/workspace-service.mjs';
 import { strategyCatalog } from '../application/strategy-catalog.mjs';
+import { runCapitalBacktest } from '../application/backtest-service.mjs';
 import {
   createForecast, evaluateForecast, exportRecords, rejectPrediction,
 } from '../application/forecast-service.mjs';
@@ -16,7 +17,7 @@ const ATTACHMENT = { 'Content-Disposition': 'attachment; filename="tradelab-trad
 const ROUTES = new Set([
   'GET /api/bootstrap', 'GET /api/forecasts', 'GET /api/experiments', 'GET /api/experiment',
   'GET /api/strategy-trades', 'GET /api/candles', 'GET /api/export', 'GET /api/strategies',
-  'POST /api/records', 'POST /api/evaluations', 'POST /api/predict',
+  'POST /api/records', 'POST /api/evaluations', 'POST /api/predict', 'POST /api/backtests',
 ]);
 
 /**
@@ -30,13 +31,16 @@ const ROUTES = new Set([
  * @param {(config: object) => object} [ports.validateStrategy] 策略文件校验端口
  * @returns {(req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse, url: URL) => Promise<boolean>} 返回是否已处理该请求
  */
-export function createApiHandler({ markets, backtests, personal, strategy, strategyRepository, validateStrategy }) {
+export function createApiHandler({ markets, backtests, personal, strategy, strategyRepository, validateStrategy, sourceDigest }) {
   return async function handleApi(req, res, url) {
     const route = req.method + ' ' + url.pathname;
     // 前端模块也位于 /api/ 之下；未知路径交给静态资源处理，不做本机校验。
     if (!ROUTES.has(route)) return false;
     if (!localHost.test(req.headers.host ?? '')) {
       throw new ApplicationError(403, '交易策略接口仅供本机界面访问');
+    }
+    if (req.method === 'POST' && req.headers.origin && req.headers.origin !== `http://${req.headers.host}`) {
+      throw new ApplicationError(403, '仅接受本地界面的同源请求');
     }
     if (route === 'GET /api/strategies') {
       if (!strategyRepository || !validateStrategy) {
@@ -76,14 +80,16 @@ export function createApiHandler({ markets, backtests, personal, strategy, strat
       case 'GET /api/export':
         reply(res, 200, exportRecords(personal, symbol, forecastContract), ATTACHMENT);
         return true;
+      case 'POST /api/backtests': {
+        const command = await readJsonObject(req);
+        reply(res, 201, runCapitalBacktest({ market, backtests, strategyRepository, sourceDigest, command }));
+        return true;
+      }
       case 'POST /api/predict':
         rejectPrediction();
         return true;
       case 'POST /api/records':
       case 'POST /api/evaluations': {
-        if (req.headers.origin && req.headers.origin !== `http://${req.headers.host}`) {
-          throw new ApplicationError(403, '仅接受本地界面的同源请求');
-        }
         const body = await readJsonObject(req);
         const saved = url.pathname === '/api/records'
           ? createForecast(personal, body, symbol)
