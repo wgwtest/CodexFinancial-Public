@@ -16,8 +16,7 @@ export function tradeReadoutMarkup() {
   const legend = Object.entries(marks).map(([kind, mark]) =>
     `<span class="trade-${kind}"><b aria-hidden="true">${mark.symbol}</b> ${mark.label}</span>`).join('');
   return `<div class="strategy-overview">
-   <strong id="trade-heading">策略成交回放</strong>
-   <span id="trade-summary"></span>
+   <span id="trade-summary" role="status" hidden></span>
    <div class="trade-legend" aria-label="成交图例">${legend}</div>
    <div id="trade-comparison" class="trade-comparison" hidden></div>
  </div>
@@ -157,9 +156,8 @@ export function mountTradeOverlay({ chart, candles, state, actions, bars, stamp,
   if (!book || !summary || !detail) return;
   const matches = matchTradeCandles(book.trades, bars, stamp);
   const unmatched = book.trades.length - matches.length;
-  document.querySelector('#trade-heading').textContent = `${replay.strategy} v${replay.version}`;
-  summary.textContent = `扣费收益 ${signed(book.returnPct)}% · 最大回撤 ${money.format(book.maxDDPct)}% · 最高投入 ${money.format(book.maxDeployed)} 元 · 成交 ${book.trades.length} 笔`;
-  if (unmatched) summary.textContent += ` · ${unmatched} 笔缺少对应 K 线`;
+  summary.hidden = unmatched === 0;
+  summary.textContent = unmatched ? `${unmatched} 笔成交缺少对应 K 线` : '';
   const comparison = document.querySelector('#trade-comparison');
   const others = replay.comparisons ?? [];
   if (others.length) {

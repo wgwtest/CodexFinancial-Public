@@ -40,6 +40,13 @@
 .trade-values{flex:1;min-width:0;font-variant-numeric:tabular-nums}
 .trade-readout #trade-focus{color:#1e476f;font-size:11px}
 .trade-replay-view [hidden]{display:none!important}
+.strategy-performance .score-stat b{font-size:clamp(18px,2vw,33px);font-variant-numeric:tabular-nums}
+.strategy-performance .strategy-profit b{font-size:clamp(22px,2.3vw,39px);white-space:nowrap}
+.strategy-performance .strategy-profit.gain b{color:#89e4c0}
+.strategy-performance .strategy-profit.loss b{color:#ffaaa0}
+.strategy-empty{display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap;padding:10px 12px;font-size:12px;border-bottom:1px solid #e0e5db}
+.strategy-empty label{display:inline-flex;align-items:center;gap:6px}
+.strategy-empty select{max-width:min(53vw,320px)}
 @media(max-width:760px){
  .strategy-overview,.trade-readout{gap:5px 10px;font-size:11px}
  .trade-legend{margin-left:0}

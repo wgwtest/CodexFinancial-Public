@@ -19,10 +19,10 @@ const store = createAppStore({
   page: 'overview', dataset: 'replay', experiment: 'five-hour', method: 'zero',
   catalog: [], analysis: null, rangeFrom: '2026-01-01', rangeTo: '', rangePreset: 'year',
   matched: true, tablePage: 0, date: '', timeframe: '1h',
-  showMA: false, showForecast: true, showBenchmark: true, showSector: true,
+  showMA: false, showForecast: false, showBenchmark: true, showSector: true,
   relativeCompare: false, indexChoice: 'market',
   candles: null, rows: [], bars: [], boot: null, allRows: [],
-  strategyView: initialQuery.get('strategy') ?? '', tradeReplay: null,
+  strategyView: initialQuery.get('strategy'), tradeReplay: null,
   focusForecastId: null, focusTradeTime: null, schemes: null,
 });
 const { state, actions, pageSize } = store;
@@ -74,8 +74,8 @@ async function load() {
   const [boot, catalog, schemes] = await Promise.all([
     api.bootstrap(), api.experiments(), api.strategies().catch(error => ({ error: error.message })),
   ]);
-  actions.applyBootstrap(boot, catalog.experiments);
   actions.applySchemes(schemes);
+  actions.applyBootstrap(boot, catalog.experiments);
   document.title = state.boot.name + ' · TradeLab';
   if (await loadRows()) render();
 }
@@ -87,7 +87,7 @@ function render() {
   const body = state.page === 'methods' ? methodsPage(state)
     : state.page === 'schemes' ? schemesPage(state)
       : state.page === 'ledger' ? ledger(state, table())
-        : overview(state, chartMarkup(state), state.strategyView ? '' : table());
+        : overview(state, chartMarkup(state));
   $('#app').innerHTML = shell(state, body);
   $('#refresh').onclick = () => load().then(() => toast('已重新读取本地策略文件')).catch(e => toast(e.message));
   $('#new-record').onclick = () => openForm({ state, api, actions, reload: load, toast });
@@ -113,8 +113,7 @@ function bindDashboard() {
       if (next && !state.boot.strategyRuns.some(run => run.id === next)) return;
       actions.selectStrategyView(next);
       const url = new URL(location.href);
-      if (next) url.searchParams.set('strategy', next);
-      else url.searchParams.delete('strategy');
+      url.searchParams.set('strategy', next);
       history.replaceState(null, '', url);
     };
   }

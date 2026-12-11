@@ -23,9 +23,16 @@ export function createAppStore(initial) {
   const actions = {
     /** 写入引导数据与试验目录。 */
     applyBootstrap(boot, catalog) {
+      const active = state.schemes?.strategies?.find(strategy => strategy.active);
+      const isActive = run => run.strategy === active?.id && run.version === active?.version;
+      const defaultRun = boot.strategyRuns.find(run => isActive(run) && run.profile === '32')
+        ?? boot.strategyRuns.find(isActive) ?? boot.strategyRuns[0];
+      const strategyView = state.strategyView === '' || boot.strategyRuns.some(run => run.id === state.strategyView)
+        ? state.strategyView : defaultRun?.id ?? null;
       patch({
         boot, catalog,
-        strategyView: boot.strategyRuns.some(run => run.id === state.strategyView) ? state.strategyView : '',
+        strategyView,
+        timeframe: !state.boot && strategyView ? '1d' : state.timeframe,
         rangeTo: state.rangeTo || boot.snapshotDate,
         rangeFrom: state.rangeTo ? state.rangeFrom : boot.firstDate,
       }, { silent: true });
@@ -120,7 +127,7 @@ export function createAppStore(initial) {
 
     /** 保存记录后切到本地记录视图。 */
     showRecords() {
-      patch({ experiment: 'records', method: 'manual', matched: false, dataset: 'records', page: 'overview' }, { silent: true });
+      patch({ experiment: 'records', method: 'manual', matched: false, dataset: 'records', page: 'ledger' }, { silent: true });
     },
   };
 

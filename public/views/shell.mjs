@@ -9,7 +9,7 @@ export function shell(state, body) {
   const instruments = b.instruments.map(i =>
     `<option value="${esc(i.symbol)}" ${b.symbol === i.symbol ? 'selected' : ''} ${i.available ? '' : 'disabled'}>${esc(i.name)}${i.symbol === 'DEMO' ? '' : ' ' + esc(i.symbol)}${i.available ? '' : ' · 待下载'}</option>`).join('');
   const nav = Object.entries(PAGES).map(([id, title]) =>
-    `<button data-page="${id}" aria-label="${id === 'overview' ? '预测工作台' : title}" class="${state.page === id ? 'active' : ''}" ${state.page === id ? 'aria-current="page"' : ''}>${title}</button>`).join('');
+    `<button data-page="${id}" class="${state.page === id ? 'active' : ''}" ${state.page === id ? 'aria-current="page"' : ''}>${title}</button>`).join('');
   const heading = state.page === 'overview' ? '' : `<h1 class="page-heading">${PAGES[state.page]}</h1>`;
   return `<div class="shell chart-shell"><header class="appbar"><div class="stock-heading"><select id="instrument-select" aria-label="选择行情">${instruments}</select><b class="compact-price">${num(b.quote.price)}</b><span class="compact-change">${num(b.quote.change)}%</span><span class="snapshot-tag" title="${esc(b.quote.asOf)} 北京时间；${esc(b.quote.source)}">${b.synthetic ? '合成行情' : '历史行情'} · ${esc(b.quote.asOf.slice(5, 16))}</span></div><nav class="desk-nav" aria-label="主要导航">${nav}</nav><div class="desk-actions"><button id="refresh" class="secondary" aria-label="重新读取本地数据" title="重新读取本地数据">刷新</button><button id="new-record" class="primary">＋ 记录预测</button></div></header><main class="main ${state.page === 'overview' ? 'chart-first' : 'secondary-page'}">${heading}${body}</main></div>`;
 }
