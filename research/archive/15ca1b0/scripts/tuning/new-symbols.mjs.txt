@@ -1,5 +1,5 @@
 // 新标的复核：在新增证券上重跑四套策略文件，检验下单窗口方案是否仍然成立。
-// 口径与既有跨年复核一致：2025 全年、2026 至今、两年合并，两个资金情景。
+// 口径与既有跨年复核一致：2025 全年、2026 至今、两年合并，两个显式模拟本金。
 import fs from 'node:fs';
 import { runBacktest, resolveBacktestInput } from '../../application/backtest-service.mjs';
 import { readInstrumentCatalog } from '../../market/adapters/file-instrument-catalog.mjs';
@@ -25,7 +25,8 @@ const WINDOWS = {
   y2026: { from: '2026-01-05', to: '2026-12-10', label: '2026 至今' },
   both: { from: '2025-01-02', to: '2026-12-10', label: '两年合并' },
 };
-const PROFILES = ['32', '64'];
+const CAPITALS = (process.env.TRADELAB_CAPITALS ?? '100000,1000000')
+  .split(',').map(Number).filter(value => Number.isFinite(value) && value > 0);
 
 const requested = process.argv[2] ? process.argv[2].split(',') : null;
 const instruments = catalog.list()
@@ -45,15 +46,15 @@ for (const [key, window] of Object.entries(WINDOWS)) {
   for (const [name, strategy] of STRATEGIES) {
     const rows = [];
     for (const instrument of instruments) {
-      for (const profileId of PROFILES) {
+      for (const capital of CAPITALS) {
         const result = runBacktest(inputs.get(instrument.symbol), {
-          strategy, profileId, from: window.from, to: window.to,
+          strategy, capital, from: window.from, to: window.to,
         });
         const s = result.summary;
         rows.push({
-          symbol: instrument.symbol, name: instrument.name, profileId,
+          symbol: instrument.symbol, name: instrument.name, capital,
           net: s.liquidationNet, returnPct: s.liquidationNet / s.capital * 100,
-          maxDDPct: s.maxDDPct, trades: result.trades.length, capital: s.capital,
+          maxDDPct: s.maxDDPct, trades: result.trades.length,
           closedCycles: s.closedCycles, profitableCycles: s.profitableCycles,
           lossCycles: s.lossCycles, meanExposure: s.meanExposure,
         });
@@ -82,7 +83,7 @@ for (const key of Object.keys(WINDOWS)) {
     const dd = cand[i].maxDDPct - base[i].maxDDPct;
     if (delta < -1e-6) worse[key]++;
     if (dd > 1e-6) ddWorse[key]++;
-    console.log(`  ${cand[i].symbol} ${cand[i].name} p${cand[i].profileId}: ` +
+    console.log(`  ${cand[i].symbol} ${cand[i].name} p${cand[i].capital}: ` +
       `净额 ${base[i].net.toFixed(0)} -> ${cand[i].net.toFixed(0)} (${delta >= 0 ? '+' : ''}${delta.toFixed(0)}) ` +
       `${delta >= -1e-6 ? 'ok' : '变差'} | 回撤 ${base[i].maxDDPct.toFixed(2)}% -> ${cand[i].maxDDPct.toFixed(2)}% | ` +
       `成交 ${base[i].trades} -> ${cand[i].trades}`);

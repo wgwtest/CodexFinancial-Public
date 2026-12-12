@@ -1,12 +1,11 @@
 // 2025 全年验证：调优只在 2026 年数据上做过，2025 年是完全没有参与搜索的样本外年份。
 // 用同一套评估口径（收益按本金加权、回撤取最差、跨标的最小收益）在 2025 上复核基线与两个候选。
-import { baseStrategy, variant, evaluate, SYMBOLS, PROFILES } from './harness.mjs';
+import { baseStrategy, variant, evaluate, SYMBOLS, CAPITALS } from './harness.mjs';
 import { createStrategyRepository } from '../../storage/strategy-repository.mjs';
 import { validateStrategy } from '../../strategy/backtest.mjs';
 import fs from 'node:fs';
 
 const pct = v => (v >= 0 ? '+' : '') + v.toFixed(2) + '%';
-const capitalOf = profileId => (profileId === '64' ? 157568 : 78784);
 
 const WINDOWS = {
   y2025: { from: '2025-01-02', to: '2025-12-31', label: '2025 全年' },
@@ -31,11 +30,11 @@ const STRATEGIES = {
 function summarize(strategy, window) {
   const rows = [];
   for (const symbol of SYMBOLS) {
-    for (const profileId of PROFILES) {
-      rows.push({ symbol, profileId, ...evaluate(strategy, symbol, profileId, window) });
+    for (const capital of CAPITALS) {
+      rows.push({ symbol, capital, ...evaluate(strategy, symbol, capital, window) });
     }
   }
-  const capital = rows.reduce((sum, r) => sum + capitalOf(r.profileId), 0);
+  const capital = rows.reduce((sum, r) => sum + r.capital, 0);
   const net = rows.reduce((sum, r) => sum + r.net, 0);
   return {
     rows,
@@ -69,7 +68,7 @@ for (const [name, strategy] of Object.entries(STRATEGIES)) {
   const s = out.strategies[name].full;
   console.log(name);
   for (const r of s.rows) {
-    console.log(`  ${r.symbol} p${r.profileId}: 净额 ${r.net.toFixed(2)}  收益 ${pct(r.returnPct)}  ` +
+    console.log(`  ${r.symbol} p${r.capital}: 净额 ${r.net.toFixed(2)}  收益 ${pct(r.returnPct)}  ` +
       `回撤 ${r.maxDDPct.toFixed(2)}%  成交 ${r.trades}  周期 ${r.closedCycles}(盈${r.profitableCycles}/亏${r.lossCycles})  ` +
       `最大占用 ${r.maxDeployedPct.toFixed(1)}%  敞口 ${(r.exposedFraction * 100).toFixed(1)}%  费用 ${r.fees.toFixed(0)}`);
   }
@@ -99,7 +98,7 @@ for (const name of ['候选A', '候选B']) {
     const dd = rows[i].maxDDPct - baseRows[i].maxDDPct;
     if (d < -1e-6) worse++;
     if (dd > 1e-6) ddWorse++;
-    console.log(`  ${name} ${rows[i].symbol} p${rows[i].profileId}: ${baseRows[i].net.toFixed(0)} -> ${rows[i].net.toFixed(0)} ` +
+    console.log(`  ${name} ${rows[i].symbol} p${rows[i].capital}: ${baseRows[i].net.toFixed(0)} -> ${rows[i].net.toFixed(0)} ` +
       `(${d >= 0 ? '+' : ''}${d.toFixed(0)}) ${d >= -1e-6 ? 'ok' : '变差'} | 回撤 ${baseRows[i].maxDDPct.toFixed(2)}% -> ` +
       `${rows[i].maxDDPct.toFixed(2)}% ${dd > 1e-6 ? '恶化' : 'ok'}`);
   }

@@ -12,13 +12,12 @@ import { createBacktestRepository } from '../storage/backtest-repository.mjs';
 import { createSourceDigest } from '../storage/source-digest.mjs';
 import { createStrategyRepository } from '../storage/strategy-repository.mjs';
 import { validateStrategy } from '../strategy/backtest.mjs';
-import { DEFAULT_CAPITAL } from '../contracts/run-request.mjs';
 import {
   backtestDirectory, marketDirectory, openBacktestDirectory, personalDirectory,
 } from '../storage/paths.mjs';
 
 const ROOT = new URL('../', import.meta.url);
-const USAGE = '用法: npm run replay -- [--config 策略文件.json] <数据.json|--demo|--symbol 股票代码> [--capital 本金元] [起始日期] [结束日期] [--save]';
+const USAGE = '用法: npm run replay -- [--config 策略文件.json] <数据.json|--demo|--symbol 股票代码> --capital 本金元 [起始日期] [结束日期] [--save]';
 
 function main() {
   const { values, positionals } = parseArgs({
@@ -35,7 +34,8 @@ function main() {
 
   const repository = createStrategyRepository(new URL('./strategy/config/b7-high.json', ROOT));
   const strategy = validateStrategy(values.config ? repository.read(values.config) : repository.read());
-  const capital = Number(values.capital ?? DEFAULT_CAPITAL);
+  if (values.capital === undefined) throw new Error('需要用 --capital 传入模拟本金（元）');
+  const capital = Number(values.capital);
   const dates = args;
   if (dates.length > 2 || !dates.every(validDate)) throw new Error(USAGE);
   const [requestedStart, requestedEnd] = dates;

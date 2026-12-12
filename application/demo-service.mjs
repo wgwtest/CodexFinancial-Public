@@ -4,10 +4,10 @@ import { BACKTEST_REPLAY_DTO_SCHEMA, mapBacktestReplay } from './mappers/backtes
 import { DEFAULT_CAPITAL } from '../contracts/run-request.mjs';
 
 const cache = new WeakMap();
-export function demoReplay(market, strategy) {
+export function demoReplay(market, strategy, capital = DEFAULT_CAPITAL) {
   const cached = cache.get(market);
-  if (cached?.strategy === strategy) return cached.replay;
-  const result = runBacktest(resolveBacktestInput(market), { strategy, capital: DEFAULT_CAPITAL });
+  if (cached?.strategy === strategy && cached.capital === capital) return cached.replay;
+  const result = runBacktest(resolveBacktestInput(market), { strategy, capital });
   const replay = {
     schema: BACKTEST_REPLAY_DTO_SCHEMA,
     strategy: strategy.id, version: strategy.version, symbol: market.symbol,
@@ -15,6 +15,6 @@ export function demoReplay(market, strategy) {
     books: [mapBacktestReplay('demo', result)], priceWindows: result.priceWindows,
     events: result.events, comparisons: [],
   };
-  cache.set(market, { strategy, replay });
+  cache.set(market, { strategy, capital, replay });
   return replay;
 }

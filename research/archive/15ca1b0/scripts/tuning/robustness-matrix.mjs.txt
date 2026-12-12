@@ -1,6 +1,6 @@
 // 稳健性矩阵：策略文件 × 年份 × ATR 预热起点。
 // 候选参数若只在「某一年 + 某个预热起点」下占优，就说明优势来自偶然而非结构。
-import { baseStrategy, SYMBOLS, PROFILES } from './harness.mjs';
+import { baseStrategy, SYMBOLS, CAPITALS } from './harness.mjs';
 import { readInstrumentCatalog } from '../../market/adapters/file-instrument-catalog.mjs';
 import { createMarketRepository } from '../../market/adapters/file-market-repository.mjs';
 import { toBacktestInput } from '../../market/adapters/backtest-input.mjs';
@@ -37,14 +37,13 @@ function inputFor(symbol, warmup) {
   return inputs.get(key);
 }
 
-const capitalOf = profileId => (profileId === '64' ? 157568 : 78784);
 function run(strategy, warmup, window) {
   const rows = [];
   for (const symbol of SYMBOLS) {
-    for (const profileId of PROFILES) {
-      const result = runBacktest(inputFor(symbol, warmup), { strategy, profileId, from: window.from, to: window.to });
+    for (const capital of CAPITALS) {
+      const result = runBacktest(inputFor(symbol, warmup), { strategy, capital, from: window.from, to: window.to });
       rows.push({
-        symbol, profileId,
+        symbol, capital,
         net: result.summary.liquidationNet,
         returnPct: result.summary.liquidationNet / result.summary.capital * 100,
         maxDDPct: result.summary.maxDDPct,
@@ -52,7 +51,7 @@ function run(strategy, warmup, window) {
       });
     }
   }
-  const capital = rows.reduce((sum, r) => sum + capitalOf(r.profileId), 0);
+  const capital = rows.reduce((sum, r) => sum + r.capital, 0);
   const net = rows.reduce((sum, r) => sum + r.net, 0);
   return { rows, net, returnPct: net / capital * 100, worstDDPct: Math.max(...rows.map(r => r.maxDDPct)), trades: rows.reduce((s, r) => s + r.trades, 0) };
 }

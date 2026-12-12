@@ -1,13 +1,12 @@
 // 信号质量复核：回答「策略能否同时追高与避跌」。
 // 在分档样本上做三件事：单元级分组、机制变体对比、入场信号方向性检验。
-// 口径与 scripts/tuning/bucket-review.mjs 一致：2025 全年、2026 至今、两年合并，两个资金情景。
+// 口径与 scripts/tuning/bucket-review.mjs 一致：2025 全年、2026 至今、两年合并，两个显式模拟本金。
 import fs from 'node:fs';
 import { runBacktest, resolveBacktestInput } from '../../application/backtest-service.mjs';
 import { readInstrumentCatalog } from '../../market/adapters/file-instrument-catalog.mjs';
 import { createMarketRepository } from '../../market/adapters/file-market-repository.mjs';
 import { createStrategyRepository } from '../../storage/strategy-repository.mjs';
 import { validateStrategy } from '../../strategy/backtest.mjs';
-import { legacyReplayPresets } from '../../strategy/legacy-replay-presets.mjs';
 import { marketDirectory } from '../../storage/paths.mjs';
 
 const ROOT = new URL('../../', import.meta.url);
@@ -17,17 +16,12 @@ const windowStrategy = validateStrategy(
   createStrategyRepository(new URL('./strategy/config/b7-high-window.json', ROOT)).read());
 
 /** 在窗口方案上叠加覆盖项，返回新的已校验策略文件（不改策略文件本身）。 */
-function variant(overrides = {}, profileRules = {}) {
-  const next = {
+function variant(overrides = {}) {
+  return validateStrategy({
     ...windowStrategy,
     rules: { ...windowStrategy.rules, ...(overrides.rules ?? {}) },
     risk: { ...windowStrategy.risk, ...(overrides.risk ?? {}) },
-    profiles: {},
-  };
-  for (const [id, profile] of Object.entries(legacyReplayPresets(windowStrategy))) {
-    next.profiles[id] = { ...profile, rules: { ...(profile.rules ?? {}), ...(profileRules.rules ?? {}) } };
-  }
-  return validateStrategy(next);
+  });
 }
 
 const WINDOWS = {
@@ -35,7 +29,8 @@ const WINDOWS = {
   y2026: { from: '2026-01-05', to: '2026-12-10', label: '2026' },
   both: { from: '2025-01-02', to: '2026-12-10', label: '两年' },
 };
-const PROFILES = ['32', '64'];
+const CAPITALS = (process.env.TRADELAB_CAPITALS ?? '100000,1000000')
+  .split(',').map(Number).filter(value => Number.isFinite(value) && value > 0);
 const HORIZON = [1, 5, 10, 20];
 
 const instruments = catalog.list().filter(instrument => repository.get(instrument.symbol));
@@ -73,14 +68,14 @@ function forwardReturn(days, index, horizon) {
 const units = [];
 for (const instrument of instruments) {
   const market = repository.get(instrument.symbol);
-  for (const profileId of PROFILES) {
+  for (const capital of CAPITALS) {
     for (const [key, window] of Object.entries(WINDOWS)) {
       const result = runBacktest(inputs.get(instrument.symbol), {
-        strategy: windowStrategy, profileId, from: window.from, to: window.to,
+        strategy: windowStrategy, capital, from: window.from, to: window.to,
       });
       const s = result.summary;
       units.push({
-        symbol: instrument.symbol, name: instrument.name, profileId, window: key,
+        symbol: instrument.symbol, name: instrument.name, capital, window: key,
         hold: totalReturn(market, [window.from, window.to]),
         net: s.liquidationNet, capital: s.capital, maxDDPct: s.maxDDPct,
         trades: result.trades.length, closed: s.closedCycles,
@@ -94,7 +89,7 @@ const rate = group => group.reduce((sum, u) => sum + u.net, 0) /
 const exposureOf = group => group.reduce((sum, u) => sum + u.exposure, 0) /
   group.reduce((sum, u) => sum + u.capital, 0) * 100;
 
-console.log(`=== 1. 单元级分组（${units.length} 个单元 = ${instruments.length} 证券 × ${PROFILES.length} 情景 × 3 窗口）===`);
+console.log(`=== 1. 单元级分组（${units.length} 个单元 = ${instruments.length} 证券 × ${CAPITALS.length} 情景 × 3 窗口）===`);
 console.log('标的涨跌      单元数  标的均值    策略收益率   盈利单元  盈利周期占比  平均投入');
 const grouped = [];
 for (const [label, predicate] of [
@@ -158,7 +153,7 @@ const VARIANTS = [
       betaTrendSlots: [0, 1], betaCounterSlots: [0, 1], betaTrendPremium: 0,
     },
   })],
-  ['趋势过滤+2倍仓', variant({ rules: { betaRegime: 'trend' } }, { rules: { betaWeights: [0.23, 0.29, 0.38] } })],
+  ['趋势过滤+2倍仓', variant({ rules: { betaRegime: 'trend', betaWeights: [0.23, 0.29, 0.38] } })],
 ];
 
 console.log('\n=== 2. 机制变体（两年合并，按标的涨跌方向分组）===');
@@ -168,9 +163,9 @@ for (const [label, strategy] of VARIANTS) {
   const own = [];
   for (const instrument of instruments) {
     const market = repository.get(instrument.symbol);
-    for (const profileId of PROFILES) {
+    for (const capital of CAPITALS) {
       const result = runBacktest(inputs.get(instrument.symbol), {
-        strategy, profileId, from: WINDOWS.both.from, to: WINDOWS.both.to,
+        strategy, capital, from: WINDOWS.both.from, to: WINDOWS.both.to,
       });
       const s = result.summary;
       own.push({
@@ -204,7 +199,7 @@ for (const instrument of instruments) {
   const days = repository.get(instrument.symbol).days;
   const index = new Map(days.map((day, i) => [day.date, i]));
   const result = runBacktest(inputs.get(instrument.symbol), {
-    strategy: windowStrategy, profileId: '32', from: WINDOWS.both.from, to: WINDOWS.both.to,
+    strategy: windowStrategy, capital: 100000, from: WINDOWS.both.from, to: WINDOWS.both.to,
   });
   for (const trade of result.trades) {
     if (trade.side !== 'buy') continue;
@@ -249,7 +244,7 @@ for (const instrument of instruments) {
   const days = repository.get(instrument.symbol).days;
   const index = new Map(days.map((day, i) => [day.date, i]));
   const result = runBacktest(inputs.get(instrument.symbol), {
-    strategy: windowStrategy, profileId: '32', from: WINDOWS.both.from, to: WINDOWS.both.to,
+    strategy: windowStrategy, capital: 100000, from: WINDOWS.both.from, to: WINDOWS.both.to,
   });
   const signal = [], baseline = [];
   for (const trade of result.trades) {

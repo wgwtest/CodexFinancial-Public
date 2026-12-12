@@ -44,6 +44,9 @@ test('v2 配置按分组拒绝未知参数、非法值与错误的撮合设置',
 });
 
 test('替换规则集合无需修改引擎，阶梯策略输出保持基线', () => {
+  assert.throws(() => replay(78784, { ...defaultStrategy, capital: 100000 }), /capital/);
+  assert.throws(() => runBacktest(input, { strategy: defaultStrategy }), /本金/);
+  assert.throws(() => replay(0), /本金/);
   const baseline = replay(78784);
   assert.equal(baseline.summary.fees, 97.69);
   assert.equal(baseline.summary.buys, 8);

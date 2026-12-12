@@ -1,6 +1,6 @@
 // Verify the strict-pass candidate: per-cell detail, neighbourhood robustness,
 // quarterly split, and minimal-change analysis.
-import { baseStrategy, variant, assess, score, objective, evaluate, SYMBOLS, PROFILES } from './harness.mjs';
+import { baseStrategy, variant, assess, score, objective, evaluate, SYMBOLS, CAPITALS } from './harness.mjs';
 import fs from 'node:fs';
 
 const pct = v => v.toFixed(2) + '%';
@@ -36,12 +36,12 @@ console.log();
 
 console.log('=== per cell (full range) ===');
 for (const symbol of SYMBOLS) {
-  for (const profileId of PROFILES) {
-    const b = evaluate(baseStrategy, symbol, profileId, FULL);
-    const c = evaluate(cand, symbol, profileId, FULL);
+  for (const capital of CAPITALS) {
+    const b = evaluate(baseStrategy, symbol, capital, FULL);
+    const c = evaluate(cand, symbol, capital, FULL);
     const d = c.net - b.net;
     const flag = d >= -1e-6 ? 'ok' : 'WORSE';
-    console.log(`  ${symbol} p${profileId}: net ${b.net.toFixed(0)} -> ${c.net.toFixed(0)} (${d >= 0 ? '+' : ''}${d.toFixed(0)}) ${flag} | dd ${pct(b.maxDDPct)} -> ${pct(c.maxDDPct)} | trades ${b.trades} -> ${c.trades}`);
+    console.log(`  ${symbol} p${capital}: net ${b.net.toFixed(0)} -> ${c.net.toFixed(0)} (${d >= 0 ? '+' : ''}${d.toFixed(0)}) ${flag} | dd ${pct(b.maxDDPct)} -> ${pct(c.maxDDPct)} | trades ${b.trades} -> ${c.trades}`);
   }
 }
 console.log();
@@ -52,11 +52,11 @@ for (const [name, from, to] of QUARTERS) {
   const window = { from, to };
   let bNet = 0, cNet = 0, capital = 0, bWorst = 0, cWorst = 0;
   for (const symbol of SYMBOLS) {
-    for (const profileId of PROFILES) {
-      const b = evaluate(baseStrategy, symbol, profileId, window);
-      const c = evaluate(cand, symbol, profileId, window);
+    for (const amount of CAPITALS) {
+      const b = evaluate(baseStrategy, symbol, amount, window);
+      const c = evaluate(cand, symbol, amount, window);
       bNet += b.net; cNet += c.net;
-      capital += profileId === '64' ? 157568 : 78784;
+      capital += amount;
       bWorst = Math.max(bWorst, b.maxDDPct); cWorst = Math.max(cWorst, c.maxDDPct);
     }
   }

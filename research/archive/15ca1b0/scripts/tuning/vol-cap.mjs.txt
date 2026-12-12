@@ -2,10 +2,9 @@
 // betaVolScaleCap 单调上升且 1.8 已到搜索边界，需要看边界外。
 // 关键判别：若提高上限只是等比例放大仓位，那「收益增加」不是策略改进而是杠杆。
 // 用三个指标检验：每单位最大占用产生的收益、每单位回撤的收益、成交笔数是否变化。
-import { baseStrategy, variant, evaluate, SYMBOLS, PROFILES } from './harness.mjs';
+import { baseStrategy, variant, evaluate, SYMBOLS, CAPITALS } from './harness.mjs';
 import fs from 'node:fs';
 
-const capitalOf = p => (p === '64' ? 157568 : 78784);
 const WINDOWS = {
   y2025: { from: '2025-01-02', to: '2025-12-31' },
   y2026: { from: '2026-01-05', to: '2026-12-09' },
@@ -14,13 +13,13 @@ const WINDOWS = {
 
 function full(strategy, window) {
   const rows = [];
-  for (const symbol of SYMBOLS) for (const profileId of PROFILES) {
-    const r = evaluate(strategy, symbol, profileId, window);
-    rows.push({ symbol, profileId, net: r.net, maxDDPct: r.maxDDPct, trades: r.trades, maxDeployedPct: r.maxDeployedPct, fees: r.fees, closedCycles: r.closedCycles, profitableCycles: r.profitableCycles });
+  for (const symbol of SYMBOLS) for (const capital of CAPITALS) {
+    const r = evaluate(strategy, symbol, capital, window);
+    rows.push({ symbol, capital, net: r.net, maxDDPct: r.maxDDPct, trades: r.trades, maxDeployedPct: r.maxDeployedPct, fees: r.fees, closedCycles: r.closedCycles, profitableCycles: r.profitableCycles });
   }
-  const capital = rows.reduce((s, r) => s + capitalOf(r.profileId), 0);
+  const capital = rows.reduce((s, r) => s + r.capital, 0);
   const net = rows.reduce((s, r) => s + r.net, 0);
-  const deployed = rows.reduce((s, r) => s + r.maxDeployedPct * capitalOf(r.profileId) / 100, 0);
+  const deployed = rows.reduce((s, r) => s + r.maxDeployedPct * r.capital / 100, 0);
   return {
     rows, net, returnPct: net / capital * 100, deployed,
     worstDDPct: Math.max(...rows.map(r => r.maxDDPct)),
@@ -92,10 +91,10 @@ console.log();
 console.log('=== 候选方案：窗口 [2,3] + cap 1.8 的逐组合与预热检验 ===');
 const cand = variant({ rules: { ...SLOT.rules, betaVolScaleCap: 1.8 }, execution: SLOT.execution });
 for (const symbol of SYMBOLS) {
-  for (const profileId of PROFILES) {
-    const b = evaluate(baseStrategy, symbol, profileId, WINDOWS.both);
-    const c = evaluate(cand, symbol, profileId, WINDOWS.both);
-    console.log(`  ${symbol} p${profileId}: ${b.net.toFixed(0).padStart(6)} -> ${c.net.toFixed(0).padStart(6)} ` +
+  for (const capital of CAPITALS) {
+    const b = evaluate(baseStrategy, symbol, capital, WINDOWS.both);
+    const c = evaluate(cand, symbol, capital, WINDOWS.both);
+    console.log(`  ${symbol} p${capital}: ${b.net.toFixed(0).padStart(6)} -> ${c.net.toFixed(0).padStart(6)} ` +
       `(${(c.net - b.net >= 0 ? '+' : '') + (c.net - b.net).toFixed(0).padStart(6)}) | ` +
       `回撤 ${b.maxDDPct.toFixed(2)}% -> ${c.maxDDPct.toFixed(2)}% | 占用 ${b.maxDeployedPct.toFixed(1)}% -> ${c.maxDeployedPct.toFixed(1)}% | ` +
       `成交 ${b.trades} -> ${c.trades}`);

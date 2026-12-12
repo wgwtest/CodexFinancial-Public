@@ -4,7 +4,7 @@
 // 1) 第一窗口是否应该固定用参考价（slot=0），第二窗口用 09:30 收盘（slot=1）
 // 2) 下单延迟能否超过 2（10:30 之后还有没有空间）
 // 3) 挂单存活时长 betaRestBars 在新时点下是否需要重新匹配
-import { baseStrategy, variant, evaluate, SYMBOLS, PROFILES } from './harness.mjs';
+import { baseStrategy, variant, evaluate, SYMBOLS, CAPITALS } from './harness.mjs';
 import { readInstrumentCatalog } from '../../market/adapters/file-instrument-catalog.mjs';
 import { createMarketRepository } from '../../market/adapters/file-market-repository.mjs';
 import { toBacktestInput } from '../../market/adapters/backtest-input.mjs';
@@ -13,7 +13,6 @@ import { marketDirectory } from '../../storage/paths.mjs';
 import fs from 'node:fs';
 
 const BAR = ['09:30', '10:00', '10:30', '11:00', '13:00', '13:30', '14:00', '14:30'];
-const capitalOf = p => (p === '64' ? 157568 : 78784);
 const WINDOWS = {
   y2025: { from: '2025-01-02', to: '2025-12-31' },
   y2026: { from: '2026-01-05', to: '2026-12-09' },
@@ -22,11 +21,11 @@ const WINDOWS = {
 
 function agg(strategy, window) {
   const rows = [];
-  for (const symbol of SYMBOLS) for (const profileId of PROFILES) {
-    const r = evaluate(strategy, symbol, profileId, window);
-    rows.push({ symbol, profileId, net: r.net, maxDDPct: r.maxDDPct, trades: r.trades, fees: r.fees });
+  for (const symbol of SYMBOLS) for (const capital of CAPITALS) {
+    const r = evaluate(strategy, symbol, capital, window);
+    rows.push({ symbol, capital, net: r.net, maxDDPct: r.maxDDPct, trades: r.trades, fees: r.fees });
   }
-  const capital = rows.reduce((s, r) => s + capitalOf(r.profileId), 0);
+  const capital = rows.reduce((s, r) => s + r.capital, 0);
   const net = rows.reduce((s, r) => s + r.net, 0);
   return {
     rows, net, returnPct: net / capital * 100,
@@ -134,8 +133,8 @@ for (const [name, strategy] of CONFIGS) {
   let buys = 0, planned = 0, expired = 0, give = 0, gap = 0, sells = 0;
   for (const symbol of SYMBOLS) {
     const input = inputFor(symbol);
-    for (const profileId of PROFILES) {
-      const result = runBacktest(input, { strategy, profileId, from: WINDOWS.both.from, to: WINDOWS.both.to });
+    for (const capital of CAPITALS) {
+      const result = runBacktest(input, { strategy, capital, from: WINDOWS.both.from, to: WINDOWS.both.to });
       planned += result.orders.filter(o => o.side === 'buy').length;
       expired += result.blocks.filter(b => b.reason === 'limit_or_liquidity').length;
       for (const t of result.trades) {

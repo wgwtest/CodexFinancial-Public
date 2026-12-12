@@ -1,5 +1,5 @@
 // 分档复核：按两年区间涨跌幅档位检验策略表现，回答「策略在什么市况下成立」。
-// 口径与 scripts/tuning/new-symbols.mjs 一致：2025 全年、2026 至今、两年合并，两个资金情景。
+// 口径与 scripts/tuning/new-symbols.mjs 一致：2025 全年、2026 至今、两年合并，两个显式模拟本金。
 import fs from 'node:fs';
 import { runBacktest, resolveBacktestInput } from '../../application/backtest-service.mjs';
 import { readInstrumentCatalog } from '../../market/adapters/file-instrument-catalog.mjs';
@@ -23,7 +23,8 @@ const WINDOWS = {
   y2026: { from: '2026-01-05', to: '2026-12-10', label: '2026 至今' },
   both: { from: '2025-01-02', to: '2026-12-10', label: '两年合并' },
 };
-const PROFILES = ['32', '64'];
+const CAPITALS = (process.env.TRADELAB_CAPITALS ?? '100000,1000000')
+  .split(',').map(Number).filter(value => Number.isFinite(value) && value > 0);
 
 // 档位按两年合并区间的标的涨跌幅划分；buyHold 由行情实算，不写死。
 const BUCKETS = [
@@ -62,15 +63,15 @@ for (const instrument of instruments) {
   const market = repository.get(instrument.symbol);
   const hold = totalReturn(market, [WINDOWS.both.from, WINDOWS.both.to]);
   if (hold === null) continue;
-  for (const profileId of PROFILES) {
+  for (const capital of CAPITALS) {
     const row = {
-      symbol: instrument.symbol, name: instrument.name, profileId,
+      symbol: instrument.symbol, name: instrument.name, capital,
       buyHold: hold, bucket: bucketOf(hold),
     };
     for (const [key, window] of Object.entries(WINDOWS)) {
       for (const [label, strategy] of STRATEGIES) {
         const result = runBacktest(inputs.get(instrument.symbol), {
-          strategy, profileId, from: window.from, to: window.to,
+          strategy, capital, from: window.from, to: window.to,
         });
         const s = result.summary;
         row[key + '·' + label] = {
@@ -87,7 +88,7 @@ for (const instrument of instruments) {
 }
 
 // 档位汇总：每档的标的收益、基线与窗口方案。
-console.log('=== 档位汇总（两年合并 2025-01-02 ~ 2026-12-10，两个资金情景合计）===');
+console.log('=== 档位汇总（两年合并 2025-01-02 ~ 2026-12-10，两个模拟本金合计）===');
 console.log('档位    标的数  标的收益    基线        窗口        窗口-基线   盈利单元');
 const summary = [];
 for (const [label] of BUCKETS) {

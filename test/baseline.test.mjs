@@ -112,3 +112,14 @@ test('HTTP DTO 合同', async t => {
     'maxDDPct', 'maxDeployed', 'finalShares', 'counts', 'tradedDays', 'trades']);
   assert.deepEqual(Object.keys(trades.books[0].trades[0]), ['kind', 'orderId', 'orderType', 'time', 'price', 'shares', 'holdings', 'fee', 'net', 'reason']);
 });
+
+test('远端 5a8d047 显式本金 10 万元的周期、逐日与逐窗权益保持一致', () => {
+  const expected = {
+    cycles: 'd1d591b99a2fe107f054ca9a3f1413ea7477423c8eeb7c6e0503aa13dac991e5',
+    daily: 'da2290d933f1a39e079b365c925e68d60ed777c53453a5da3af5e81bc76f9f84',
+    marks: '52106f130271dc8b4fe4717abf5ea2727ea6891540df2313fad64288ee56201b',
+  };
+  const baseline = replay(100000);
+  assert.equal(baseline.summary.capital, 100000);
+  for (const key of ['cycles', 'daily', 'marks']) assert.equal(digest(baseline[key]), expected[key], key);
+});

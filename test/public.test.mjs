@@ -97,6 +97,8 @@ test('独立策略文件可修改首仓和撮合设置，本金由 CLI 注入', 
   await writeFile(file, JSON.stringify(variant));
 
   const cli = fileURLToPath(new URL('../scripts/replay.mjs', import.meta.url));
+  assert.throws(() => execFileSync(process.execPath, [cli, '--config', file, '--demo'],
+    { encoding: 'utf8', stdio: 'pipe' }), /--capital/);
   const output = execFileSync(process.execPath, [cli, '--config', file, '--demo', '--capital', '78784'], { encoding: 'utf8' });
   const report = JSON.parse(output);
   assert.deepEqual(report.strategy, { id: 'B7-High', version: '2', rules: 'ladder' });
