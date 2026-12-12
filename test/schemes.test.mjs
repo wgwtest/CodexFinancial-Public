@@ -53,14 +53,14 @@ test('方案目录枚举策略文件、标注当前加载项并保留无效配�
   const [first, second, third, fourth] = catalog.strategies;
   assert.deepEqual([first.active, first.valid, first.id, first.version, first.ruleSet],
     [true, true, 'B7-High', '1', 'ladder']);
-  assert.deepEqual(first.profiles, [{ id: '32', capital: 78784 }, { id: '64', capital: 157568 }]);
+  assert.equal(Object.hasOwn(first, 'profiles'), false);
   assert.deepEqual([second.active, second.valid, second.id, second.version],
     [false, true, 'B7-High-Window', '2']);
   // 校验失败但可解析的策略文件保留标识，便于界面指出是哪一条方案。
   assert.equal(third.valid, false);
   assert.equal(third.id, 'B7-High-Unknown');
   assert.match(third.error, /rules 中有未知参数 betaMaxHlod/);
-  assert.deepEqual([fourth.valid, fourth.id, fourth.profiles], [false, null, []]);
+  assert.deepEqual([fourth.valid, fourth.id], [false, null]);
   assert.ok(fourth.error);
 });
 
@@ -72,7 +72,7 @@ test('下单时点属于策略选择：不同 delay 同口径，不同费用参�
   const input = resolveBacktestInput(demoMarket);
   const save = strategy => saveBacktestResult(repository, {
     ...runBacktestReport(input, {
-      strategy, profileId: '32', symbol: demoMarket.symbol, source: demoMarket.quote.source, sourceDigest,
+      strategy, capital: 78784, symbol: demoMarket.symbol, source: demoMarket.quote.source, sourceDigest,
     }),
     market: demoMarket,
   });
@@ -111,20 +111,20 @@ test('方案清单接口读取策略文件目录，不依赖行情', async t => 
   assert.ok(catalog.strategies.every(scheme => scheme.valid));
   assert.deepEqual(catalog.strategies.filter(scheme => scheme.active).map(scheme => scheme.id), ['B7-High']);
   assert.deepEqual(Object.keys(catalog.strategies[0]),
-    ['file', 'active', 'id', 'version', 'ruleSet', 'profiles', 'valid', 'error']);
+    ['file', 'active', 'id', 'version', 'ruleSet', 'valid', 'error']);
 });
 
 test('方案页只读渲染：标注当前加载项、列出回放并给出切换入口', () => {
   const scheme = (file, id, active) => ({
     file, active, id, version: '2', ruleSet: 'ladder',
-    profiles: [{ id: '32', capital: 78784 }], valid: true, error: null,
+    valid: true, error: null,
   });
   const state = {
     boot: {
       strategyRuns: [{
-        id: 'run-1', strategy: 'B7-High-Window', version: '2', profile: '32',
+        id: 'run-1', strategy: 'B7-High-Window', version: '2',
         from: '2025-01-02', to: '2025-12-31', timing: { delay: 2 },
-        metrics: { net: 67256, capital: 78784, maxDDPct: 4.78, maxDeployed: 30000 },
+        metrics: { liquidationNet: 67256, liquidationReturnPct: 85.37, capital: 78784, maxDDPct: 4.78, maxDeployed: 30000 },
       }],
     },
     schemes: {

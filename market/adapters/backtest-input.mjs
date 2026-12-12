@@ -18,6 +18,14 @@ function validateBar(bar) {
   }
 }
 
+function verifyAggregate(bars, { o, h, l, c, v }, label) {
+  const actual = [bars[0].o, Math.max(...bars.map(bar => bar.h)), Math.min(...bars.map(bar => bar.l)),
+    bars.at(-1).c, bars.reduce((sum, bar) => sum + bar.v, 0)];
+  if ([o, h, l, c, v].some((n, i) => n !== undefined && Math.abs(n - actual[i]) > 1e-6)) {
+    throw new Error(label + ' 跨周期 OHLCV 不一致');
+  }
+}
+
 export function validateBacktestDays(days) {
   if (!Array.isArray(days) || !days.length) throw new Error('回测输入需要非空的交易日数组');
   let previousDate = '';
@@ -36,7 +44,9 @@ export function validateBacktestDays(days) {
         throw new Error('回测五分钟窗口不连续：' + bar.stamp);
       }
       for (const fine of bar.fine) validateBar(fine);
+      verifyAggregate(bar.fine, bar, bar.stamp);
     }
+    verifyAggregate(day.b, { o: day.open, h: day.high, l: day.low, c: day.close, v: day.volume }, day.date);
     for (const key of ['dividend', 'splitRatio']) {
       if (day[key] === undefined) continue;
       if (key === 'dividend' ? !Number.isFinite(day[key]) || day[key] < 0 : !positive(day[key])) {
@@ -61,7 +71,8 @@ export function toBacktestInput(market) {
   const closes = new Map(market.benchmarkRows?.map(row => [row.time.slice(0, 10), row.value]));
   const benchmarkHistory = [];
   let previousClose, atr = null, total = 0;
-  const days = market.days.map(({ date, open, close, reference, high, low, b }, i) => {
+  const volumeDifferences = [], missingBenchmark = [], rangeDifferences = [];
+  const days = market.days.map(({ date, open, close, reference, high, low, volume, b }, i) => {
     const action = actions.get(date);
     const split = action?.splitRatio ?? 1;
     const dividend = action?.dividend ?? 0;
@@ -70,6 +81,15 @@ export function toBacktestInput(market) {
       throw new Error(date + ' 的除权参考价未对上，请更新或核对公司行为');
     }
     const atrBefore = atr === null ? null : atr / split;
+    // 日线极值可能宽于分时快照。记录差异，不用日线价格填补撮合窗口。
+    if (completeSession({ date, b })) {
+      const upper = Math.max(...b.map(bar => bar.h)), lower = Math.min(...b.map(bar => bar.l));
+      if (upper > high || lower < low) throw new Error(date + ' 分时价格超出日线范围');
+      if (upper < high || lower > low) rangeDifferences.push({ date, high, low, upper, lower });
+    }
+    const aggregate = b.reduce((sum, bar) => sum + bar.v, 0);
+    if (volume !== undefined && volume !== aggregate) volumeDifferences.push({ date, volume, aggregate });
+    if (!closes.has(date)) missingBenchmark.push(date);
     const inputs = { date, open, close, reference, b, atrBefore };
     if (dividend) inputs.dividend = dividend;
     if (split !== 1) inputs.splitRatio = split;
@@ -89,5 +109,6 @@ export function toBacktestInput(market) {
     return inputs;
   });
   validateBacktestDays(days);
-  return { schema: BACKTEST_INPUT_SCHEMA, symbol: market.symbol, days };
+  return { schema: BACKTEST_INPUT_SCHEMA, symbol: market.symbol, days, rangeDifferences,
+    quality: { volumeDifferences, missingBenchmark, riskFlagsAvailable: market.riskFlagsAvailable === true } };
 }

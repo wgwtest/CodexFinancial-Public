@@ -1,34 +1,23 @@
-// 回测回放 DTO 映射：把领域结果转换为前端成交回放合同。
-// 只做形状转换，不修改输入。
-export const BACKTEST_REPLAY_DTO_SCHEMA = 'BacktestReplayDTO/v1';
+// 从已保存的成交事实生成通用投影。这里不加载规则或策略配置。
+export const BACKTEST_REPLAY_DTO_SCHEMA = 'BacktestReplayDTO/v2';
 
-/**
- * @param {string} id 回放标识
- * @param {object} backtest 引擎结果
- */
-export function mapBacktestReplay(id, { config, summary, trades, orders }) {
-  const splits = orders.filter(order => order.side === 'split');
-  let shares = 0, index = 0;
+export function mapBacktestReplay(id, { summary, trades }) {
+  const counts = { buy: 0, add: 0, sell: 0 };
+  const rows = trades.map(trade => {
+    const kind = trade.side === 'sell' ? 'sell' : trade.entryKind;
+    counts[kind]++;
+    return {
+      kind, orderId: trade.orderId, orderType: trade.orderType,
+      time: trade.fillWindowEnd, price: trade.price, shares: trade.qty, holdings: trade.sharesAfter,
+      fee: trade.fee, net: trade.net ?? null, reason: trade.reason ?? null,
+    };
+  });
   return {
-    id,
-    capital: summary.capital,
-    starterPct: config.rules.betaWeights[0] * 100,
-    net: summary.liquidationNet,
-    returnPct: 100 * summary.liquidationNet / summary.capital,
-    maxDDPct: summary.maxDDPct,
-    maxDeployed: summary.maxDeployed,
-    finalShares: summary.shares,
-    trades: trades.map(trade => {
-      while (index < splits.length && splits[index].stamp <= trade.stamp) {
-        shares = splits[index++].newQty;
-      }
-      const sell = trade.side === 'sell';
-      shares = sell ? shares - trade.qty : trade.sharesAfter;
-      return {
-        kind: sell ? 'sell' : trade.step > 0 ? 'add' : 'buy',
-        time: trade.fillWindowEnd, price: trade.price, shares: trade.qty, holdings: shares,
-        fee: trade.fee, net: trade.net ?? null, reason: trade.reason ?? null,
-      };
-    }),
+    id, capital: summary.capital,
+    markedNet: summary.markedNet, markedReturnPct: summary.markedReturnPct,
+    liquidationNet: summary.liquidationNet, liquidationReturnPct: summary.liquidationReturnPct,
+    maxDDPct: summary.maxDDPct, maxDeployed: summary.maxDeployed, finalShares: summary.shares,
+    counts, tradedDays: new Set(rows.map(row => row.time.slice(0, 10))).size,
+    trades: rows,
   };
 }

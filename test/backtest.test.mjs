@@ -15,43 +15,43 @@ import { createSourceDigest } from '../storage/source-digest.mjs';
 import { createStrategyRepository } from '../storage/strategy-repository.mjs';
 import { digest } from '../shared/digest.mjs';
 import { validateStrategy } from '../strategy/backtest.mjs';
-import { legacyReplayPresets } from '../strategy/legacy-replay-presets.mjs';
 
 const ROOT = new URL('../', import.meta.url);
 const defaultStrategy = validateStrategy(
   createStrategyRepository(new URL('./strategy/config/b7-high.json', ROOT)).read());
 const input = resolveBacktestInput(demoMarket);
-const replay = (profileId, strategy = defaultStrategy) => runBacktest(input, { strategy, profileId });
+const replay = (capital, strategy = defaultStrategy) => runBacktest(input, { strategy, capital });
 
 test('v2 配置按分组拒绝未知参数、非法值与错误的撮合设置', () => {
   const unknown = structuredClone(defaultStrategy);
   unknown.rules.betaMaxHlod = 1;
-  assert.throws(() => replay('32', unknown), /rules 中有未知参数 betaMaxHlod/);
+  assert.throws(() => replay(78784, unknown), /rules 中有未知参数 betaMaxHlod/);
 
-  const badWeight = { ...structuredClone(defaultStrategy), profiles: legacyReplayPresets(defaultStrategy) };
-  badWeight.profiles['32'].rules.betaWeights[0] = -.1;
-  assert.throws(() => replay('32', badWeight), /profiles\.32\.rules\.betaWeights/);
+  const badWeight = structuredClone(defaultStrategy);
+  badWeight.rules.betaWeights[0] = -.1;
+  assert.throws(() => replay(78784, badWeight), /rules\.betaWeights/);
 
   const badDelay = structuredClone(defaultStrategy);
   badDelay.execution.delay = 9;
-  assert.throws(() => replay('32', badDelay), /execution\.delay/);
+  assert.throws(() => replay(78784, badDelay), /execution\.delay/);
 
   const crossGroup = structuredClone(defaultStrategy);
   crossGroup.risk.betaWeights = [.1, .1, .1];
-  assert.throws(() => replay('32', crossGroup), /risk 中有未知参数 betaWeights/);
+  assert.throws(() => replay(78784, crossGroup), /risk 中有未知参数 betaWeights/);
 
   const legacy = { ...structuredClone(defaultStrategy), parameters: {} };
-  assert.throws(() => replay('32', legacy), /未知字段 parameters/);
+  assert.throws(() => replay(78784, legacy), /未知字段 parameters/);
 });
 
 test('替换规则集合无需修改引擎，阶梯策略输出保持基线', () => {
-  const baseline = replay('32');
-  assert.equal(digest(baseline.summary), '4b75f9329aecacc220fcfe903fb80b5cdcb87cf3c6f8da321115af496796dd6d');
-  assert.equal(digest(baseline.trades), 'd198f6c52c60da76fe76ce9d90ac475d7ea2ee0a5529c638628307858b6c606b');
-
+  const baseline = replay(78784);
+  assert.equal(baseline.summary.fees, 97.69);
+  assert.equal(baseline.summary.buys, 8);
+  assert.equal(digest(baseline.marks), 'd6d499332d45b701242bf784b73afbce8aed83d12bfcf561d94e5c17808836c9');
+  assert.throws(() => replay(78784, { ...defaultStrategy, profiles: {} }), /profiles/);
   const hold = { schema: 'StrategyConfig/v2', id: 'Hold', version: '1', ruleSet: 'hold',
-    rules: {}, risk: {}, profiles: { '32': { capital: baseline.summary.capital } } };
-  const quiet = replay('32', hold);
+    rules: {}, risk: {} };
+  const quiet = replay(78784, hold);
   assert.equal(quiet.trades.length, 0);
   assert.equal(quiet.summary.cash, baseline.summary.capital);
   assert.equal(quiet.summary.shares, 0);
@@ -98,7 +98,7 @@ test('行情缓存直接回测、保存、同口径对比和独立快照读取',
 
   const repository = createBacktestRepository(backtestDir);
   const sourceDigest = createSourceDigest(ROOT);
-  const options = { profileId: '32', from: days[15].date, symbol, source: market.quote.source, strategy: defaultStrategy };
+  const options = { capital: 78784, from: days[15].date, symbol, source: market.quote.source, strategy: defaultStrategy };
   const report = (strategy = defaultStrategy) => runBacktestReport(
     { schema: 'BacktestInput/v1', symbol, days }, { ...options, strategy, sourceDigest });
   const save = result => saveBacktestResult(repository, { ...result, market });
@@ -107,9 +107,9 @@ test('行情缓存直接回测、保存、同口径对比和独立快照读取',
   assert.equal(first.report.input.executionResolution, '30分钟撮合');
   assert.ok(first.backtest.trades.length > 0);
   const a = save(first);
-  const variant = { ...structuredClone(defaultStrategy), profiles: legacyReplayPresets(defaultStrategy) };
+  const variant = structuredClone(defaultStrategy);
   variant.version = '2';
-  variant.profiles['32'].rules.betaWeights[0] = .13;
+  variant.rules.betaWeights[0] = .13;
   const b = save(report(variant));
   assert.notEqual(a.id, b.id);
   assert.equal(a.snapshot, b.snapshot);
@@ -135,6 +135,12 @@ test('行情缓存直接回测、保存、同口径对比和独立快照读取',
     assert.equal((await candles.json()).rows[0].time.slice(0, 10), a.from);
     const other = await fetch(root + '/api/strategy-trades?symbol=' + instruments[1].symbol + '&run=' + a.id);
     assert.equal(other.status, 404);
+    await rm(path.join(marketDir, symbol + '.json'));
+    const archive = await (await fetch(root + '/api/bootstrap?symbol=' + symbol + '&run=' + a.id)).json();
+    assert.equal(archive.archiveOnly, true);
+    assert.equal(archive.strategyRuns.length, 3);
+    const frozen = await fetch(root + '/api/candles?symbol=' + symbol + '&run=' + a.id + '&timeframe=1d');
+    assert.equal((await frozen.json()).rows[0].time.slice(0, 10), a.from);
   } finally {
     await new Promise(resolve => app.close(resolve));
   }

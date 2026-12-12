@@ -1,6 +1,9 @@
+import { createSettlement } from './settlement.mjs';
+import { validQuantity } from '../../contracts/trading-policy.mjs';
 // PortfolioLedger：唯一拥有现金、持仓、成本、已实现收益和交易周期事实的模块。
 // 规则、撮合和统计都不得直接修改账本状态，只能通过下列方法提交事实。
 export function createPortfolioLedger(capital) {
+  const settlement = createSettlement();
   const state = {
     capital,
     cash: capital,
@@ -32,7 +35,9 @@ export function createPortfolioLedger(capital) {
   /** 规则可见的只读快照；每次调用都返回新对象，避免规则持有可变账本。 */
   function snapshot() {
     const cycle = state.cycle;
+    const sellableShares = settlement.available();
     return {
+      sellableShares, lockedShares: state.shares - sellableShares,
       capital: state.capital,
       cash: state.cash,
       shares: state.shares,
@@ -61,6 +66,7 @@ export function createPortfolioLedger(capital) {
 
   /** 应用当日公司行为，返回需要写入订单轨迹的事实。 */
   function applyCorporateAction(day, { dividendRetention, floorSplitShares }) {
+    settlement.advance(day.date);
     const events = [];
     if (state.shares && day.dividend) {
       const netPerShare = day.dividend * (dividendRetention ?? .8);
@@ -76,10 +82,11 @@ export function createPortfolioLedger(capital) {
     }
     if (state.shares && day.splitRatio) {
       const oldQty = state.shares;
-      state.shares = (floorSplitShares ? Math.floor : Math.round)(state.shares * day.splitRatio);
+      const adjusted = settlement.split(day.splitRatio, floorSplitShares ? Math.floor : Math.round);
+      state.shares = adjusted.shares;
       state.lastBuy /= day.splitRatio;
       if (state.cycle?.lastLot) {
-        state.cycle.lastLot.qty = Math.min(state.shares, Math.round(state.cycle.lastLot.qty * day.splitRatio));
+        state.cycle.lastLot.qty = adjusted.last;
       }
       state.maxShares = Math.max(state.maxShares, state.shares);
       if (state.cycle) state.cycle.maxQty = Math.max(state.cycle.maxQty, state.shares);
@@ -91,6 +98,9 @@ export function createPortfolioLedger(capital) {
   /** 记入买入成交；首次买入时开启新的交易周期。 */
   function applyBuy({ qty, price, fee, dayIndex, date, branch }) {
     const debit = qty * price + fee;
+    if (!validQuantity('buy', qty) || !Number.isFinite(debit) ||
+        !(price > 0) || !(fee >= 0) || debit > state.cash + 1e-6) throw new Error('买入数量、金额或可用现金无效');
+    settlement.buy(date, qty);
     const cycleOpened = !state.cycle;
     if (cycleOpened) {
       state.cycle = { firstDay: dayIndex, branch, net: 0, fees: 0, buys: 0, maxQty: 0, committed: 0, lastLot: null };
@@ -115,8 +125,16 @@ export function createPortfolioLedger(capital) {
   }
 
   /** 记入卖出成交；返回成本基准、净收益以及是否清仓或属于低成本批次裁剪。 */
-  function applySell({ qty, price, fee, clipBasis }) {
-    const basis = clipBasis || qty / state.shares * state.cost;
+  function applySell({ qty, price, fee, useLastLot = false }) {
+    if (!Number.isInteger(qty) || qty <= 0 || qty > state.shares) throw new Error('卖出数量无效');
+    if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(fee) || fee < 0) throw new Error('卖出价格或费用无效');
+    const lot = state.cycle.lastLot;
+    if (useLastLot && (!lot || qty > lot.qty)) throw new Error('卖出超过指定批次数量');
+    const available = settlement.available();
+    if (!validQuantity('sell', qty, available)) throw new Error('零股须一次卖出');
+    const consumedLots = settlement.sell(qty, useLastLot);
+    const clipBasis = useLastLot ? lot.cost * qty / lot.qty : 0;
+    const basis = useLastLot ? clipBasis : qty / state.shares * state.cost;
     const proceeds = price * qty - fee;
     const net = proceeds - basis;
     state.cash += proceeds;
@@ -124,15 +142,18 @@ export function createPortfolioLedger(capital) {
     state.realized += net;
     state.cycle.net += net;
     state.cycle.fees += fee;
-    state.priceSum -= clipBasis
+    state.priceSum -= useLastLot
       ? state.cycle.lastLot.gross * qty / state.cycle.lastLot.qty
       : state.priceSum * qty / state.shares;
     state.shares -= qty;
     state.cost -= basis;
     const closed = state.shares === 0;
-    const clip = !closed && !!clipBasis;
-    if (clip) state.cycle.lastLot = null;
-    return { basis, proceeds, net, closed, clip, cycleNet: state.cycle.net };
+    const clip = !closed && useLastLot;
+    // 均摊部分卖出后不再混用指定尾批成本。
+    state.cycle.lastLot = clip && qty < lot.qty
+      ? { qty: lot.qty - qty, gross: lot.gross * (lot.qty - qty) / lot.qty, cost: lot.cost - basis }
+      : null;
+    return { consumedLots, basis, proceeds, net, closed, clip, cycleNet: state.cycle.net };
   }
 
   /** 结束当前交易周期并写入周期记录，同时清空持仓成本事实。 */

@@ -10,9 +10,7 @@ const fields = Object.entries(types);
 
 export function orderPriceControls(state) {
   const windows = state.tradeReplay.priceWindows;
-  if (!windows?.length) {
-    return windows === null ? '<small class="order-trace-note">此历史回放缺少委托价轨迹，可重新运行回测</small>' : '';
-  }
+  if (!windows.length) return '';
   return `<label class="order-toggle"><input id="toggle-order-prices" type="checkbox" ${state.showOrderPrices !== false ? 'checked' : ''}>委托价线</label>
     <span class="order-keys">${fields.map(([kind, type]) =>
       `<span class="order-key order-${kind}"><i aria-hidden="true"></i>${type.label}</span>`).join('')}</span>`;

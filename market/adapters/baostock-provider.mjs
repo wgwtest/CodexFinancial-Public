@@ -8,7 +8,7 @@ import { assertMarketProvider } from '../contracts/market-provider.mjs';
 const host = 'public-api.baostock.com';
 const separator = String.fromCharCode(1);
 const terminator = Buffer.from('<![CDATA[]]>\n');
-const dayFields = 'date,code,open,high,low,close,preclose,volume,tradestatus';
+const dayFields = 'date,code,open,high,low,close,preclose,volume,tradestatus,isST';
 const barFields = 'date,time,code,open,high,low,close,volume';
 const oneDay = 86400000;
 const isoDate = value => /^\d{4}-\d{2}-\d{2}$/.test(value) &&

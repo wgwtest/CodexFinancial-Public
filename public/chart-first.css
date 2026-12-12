@@ -115,3 +115,14 @@
 .trade-comparison[hidden]{display:none}
 .trade-comparison-label{font-size:11px;color:#6b7d92}
 .trade-comparison-row{padding:2px 6px;font-size:11px;color:#4e6375;text-align:left}
+
+/* 差异明细使用浏览器浮层，不挤占 K 线空间。 */
+.chart-latest-price .audit-link{margin-left:auto;color:#8a4c0a;background:#fff6e8;border:1px solid #efd6b5;padding:4px 10px;border-radius:5px;font-size:13px}
+#replay-audit{width:min(540px,88vw);max-height:72vh;overflow:auto;margin:auto;padding:20px;border:1px solid #d4ddd9;border-radius:10px;background:white;color:#213d37;box-shadow:0 14px 48px #14292533;font:14px/1.6 system-ui,sans-serif}
+#replay-audit::backdrop{background:#162a3933}
+#replay-audit header{display:flex;align-items:center;justify-content:space-between;font-size:18px;font-weight:650}
+#replay-audit p{margin:10px 0;color:#45605a}
+#replay-audit summary{padding:9px 0;border-top:1px solid #dae3df;font-weight:600;cursor:pointer}
+#replay-audit table{width:100%;min-width:0;font-size:13px;font-variant-numeric:tabular-nums}
+#replay-audit th,#replay-audit td{padding:5px;text-align:right}
+#replay-audit th:first-child,#replay-audit td:first-child{text-align:left}

@@ -74,7 +74,6 @@ export function experimentView(events, market, { experiment = 'five-hour', metho
     scope: bounds(rows),
     rows,
     summary: summary(rows),
-    paper: null,
     comparison: available.map(model => ({ id: model.id, name: model.name, ...bounds(filter(model.rows)), ...summary(filter(model.rows)) })),
     pending: rows.filter(row => row.actual === null).length,
   };

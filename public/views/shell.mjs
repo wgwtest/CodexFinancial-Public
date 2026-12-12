@@ -8,7 +8,7 @@ export function shell(state, body, controls = '') {
   const b = state.boot;
   const instruments = b.instruments.map(i =>
     `<option value="${esc(i.symbol)}" ${b.symbol === i.symbol ? 'selected' : ''} ${i.available ? '' : 'disabled'}>${esc(i.name)}${i.symbol === 'DEMO' ? '' : ' ' + esc(i.symbol)}${i.available ? '' : ' · 待下载'}</option>`).join('');
-  const nav = Object.entries(PAGES).map(([id, title]) =>
+  const nav = Object.entries(PAGES).filter(([id]) => !b.archiveOnly || id !== 'ledger').map(([id, title]) =>
     `<button data-page="${id}" class="${state.page === id ? 'active' : ''}" ${state.page === id ? 'aria-current="page"' : ''}>${title}</button>`).join('');
   const heading = state.page === 'overview' ? '' : `<h1 class="page-heading">${PAGES[state.page]}</h1>`;
   return `<div class="shell chart-shell">

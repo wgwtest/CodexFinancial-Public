@@ -1,7 +1,7 @@
 // 预测台账视图：分页表格与台账页布局。
 // 只读取状态并输出标记，不拼接接口地址，也不修改状态。
 import { direction, esc, num, result } from '../state/format.mjs';
-import { datasetControls, paperResult, performance } from './overview.mjs';
+import { datasetControls, performance } from './forecast-scores.mjs';
 
 /**
  * @param {object} state 页面状态
@@ -17,5 +17,5 @@ export function recordsTable(state, pageSize) {
 }
 
 export function ledger(state, table) {
-  return `${datasetControls(state)}${performance(state)}${paperResult(state)}${table}`;
+  return `${datasetControls(state)}${performance(state)}${table}`;
 }

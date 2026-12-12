@@ -1,5 +1,5 @@
 // StrategyConfig/v2 机器合同。
-// 参数按 rules、risk、execution 分组。旧文件的 profiles 仅用于历史复现。
+// 参数按 rules、risk、execution 分组。资金仅由运行请求提供。
 // 不保留 v1 扁平格式读取，旧字段一律视为未知参数并拒绝。
 export const STRATEGY_CONFIG_SCHEMA = 'StrategyConfig/v2';
 
@@ -30,9 +30,7 @@ export function validateParameterGroup(values, schema, location) {
   }
 }
 
-const TOP_LEVEL = ['schema', 'id', 'version', 'ruleSet', 'rules', 'risk', 'execution', 'profiles'];
-const PROFILE_KEYS = ['capital', 'rules', 'risk', 'execution'];
-
+const TOP_LEVEL = ['schema', 'id', 'version', 'ruleSet', 'rules', 'risk', 'execution'];
 /**
  * 校验 StrategyConfig/v2。
  * @param {object} config 待校验的策略文件
@@ -53,31 +51,5 @@ export function validateStrategyConfig(config, registry) {
   validateParameterGroup(config.rules, rulesSchema, 'rules');
   validateParameterGroup(config.risk, riskSchema, 'risk');
   validateParameterGroup(config.execution, registry.executionSchema, 'execution');
-  if (config.profiles === undefined) return config;
-  if (!isObject(config.profiles) || !Object.keys(config.profiles).length) {
-    throw new Error('策略文件需要至少一个资金情景');
-  }
-  for (const [id, profile] of Object.entries(config.profiles)) {
-    if (!isObject(profile) || !Number.isFinite(profile.capital) || profile.capital <= 0 ||
-        Object.keys(profile).some(key => !PROFILE_KEYS.includes(key))) {
-      throw new Error('资金情景 ' + id + ' 需要有效的 capital 和可选的 rules、risk、execution');
-    }
-    validateParameterGroup(profile.rules, rulesSchema, 'profiles.' + id + '.rules');
-    validateParameterGroup(profile.risk, riskSchema, 'profiles.' + id + '.risk');
-    validateParameterGroup(profile.execution, registry.executionSchema, 'profiles.' + id + '.execution');
-  }
   return config;
-}
-
-/** 合并策略规则与历史复现所需的规则覆盖。本金由运行端单独提供。 */
-export function resolveStrategyConfig(config, overrides = {}) {
-  const merge = key => ({ ...config[key], ...overrides[key] });
-  return {
-    id: config.id,
-    version: config.version,
-    ruleSet: config.ruleSet,
-    rules: merge('rules'),
-    risk: merge('risk'),
-    execution: merge('execution'),
-  };
 }

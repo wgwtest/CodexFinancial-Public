@@ -1,5 +1,7 @@
 // 前端入口：装配 API 客户端、状态 Store、视图与图表。
 // 只有这里绑定 DOM 事件；视图和图表不拼接接口地址，也不直接修改共享状态。
+import { createWorkspaceController } from './controllers/workspace.mjs';
+import { bindBacktestForm } from './controllers/backtest.mjs';
 import { createApiClient } from './api/client.mjs';
 import { createAppStore } from './state/app-store.mjs';
 import { esc } from './state/format.mjs';
@@ -17,9 +19,9 @@ const initialQuery = new URLSearchParams(location.search);
 const api = createApiClient(initialQuery.get('symbol') ?? 'DEMO');
 const store = createAppStore({
   page: 'overview', dataset: 'replay', experiment: 'five-hour', method: 'zero',
-  catalog: [], analysis: null, rangeFrom: '2026-01-01', rangeTo: '', rangePreset: 'year',
+  catalog: [], analysis: null, rangeFrom: '', rangeTo: '', rangePreset: 'year',
   matched: true, tablePage: 0, date: '', timeframe: '1h',
-  showMA: false, showForecast: false, showBenchmark: true, showSector: true,
+  showMA: false, showForecast: false, showBenchmark: false, showSector: true,
   relativeCompare: false, indexChoice: 'market',
   candles: null, rows: [], bars: [], boot: null, allRows: [],
   strategyView: initialQuery.get('strategy'), tradeReplay: null,
@@ -34,32 +36,7 @@ function toast(message) {
   setTimeout(() => element.classList.remove('visible'), 3400);
 }
 
-let loadGeneration = 0;
-
-async function loadRows() {
-  const generation = ++loadGeneration;
-  if (state.page === 'overview' && state.strategyView) {
-    const replay = await api.strategyTrades(state.strategyView);
-    const candles = await api.candles({
-      timeframe: state.timeframe, from: replay.from, until: replay.to, run: state.strategyView,
-    });
-    if (generation !== loadGeneration) return false;
-    actions.applyReplay(replay, candles);
-    return true;
-  }
-  const analysis = await api.experiment({
-    experiment: state.experiment, method: state.method,
-    from: state.rangeFrom, to: state.rangeTo, matched: state.matched ? '1' : '0',
-  });
-  const targets = analysis.rows
-    .filter(r => r.actual !== null && /^\d{4}-\d{2}-\d{2}/.test(r.target))
-    .map(r => r.target.slice(0, 10));
-  const until = [state.rangeTo, ...targets].sort().at(-1);
-  const candles = await api.candles({ timeframe: state.timeframe, from: state.rangeFrom, until });
-  if (generation !== loadGeneration) return false;
-  actions.applyAnalysis(analysis, candles);
-  return true;
-}
+const loadRows = createWorkspaceController({ state, actions, api });
 
 async function refreshView() {
   try {
@@ -70,14 +47,9 @@ async function refreshView() {
 }
 
 async function load() {
-  // 方案目录读取失败不阻断其余页面：失败原因留在方案页上显示。
-  const [boot, catalog, schemes] = await Promise.all([
-    api.bootstrap(), api.experiments(), api.strategies().catch(error => ({ error: error.message })),
-  ]);
-  actions.applySchemes(schemes);
-  actions.applyBootstrap(boot, catalog.experiments);
+  if (!await loadRows(true)) return;
   document.title = state.boot.name + ' · TradeLab';
-  if (await loadRows()) render();
+  render();
 }
 
 function render() {
@@ -90,7 +62,11 @@ function render() {
         : overview(state, chartMarkup(state));
   $('#app').innerHTML = shell(state, body, state.page === 'overview' ? backtestForm(state) : '');
   $('#refresh').onclick = () => load().then(() => toast('已重新读取本地策略文件')).catch(e => toast(e.message));
-  $('#new-record').onclick = () => openForm({ state, api, actions, reload: load, toast });
+  $('#new-record').hidden = !!state.boot.archiveOnly;
+  $('#new-record').onclick = () => openForm({ state, toast, save: api.createRecord, onSaved: async () => {
+    actions.showRecords();
+    await load();
+  } });
   $('#instrument-select').onchange = e => location.assign(api.instrumentUrl(e.target.value));
   document.querySelectorAll('[data-page]').forEach(el => {
     el.onclick = () => actions.setPage(el.dataset.page);
@@ -100,7 +76,7 @@ function render() {
 }
 
 function openRecord(id) {
-  openDetail(state.allRows.find(r => r.id === id), { api, reload: load, toast });
+  openDetail(state.allRows.find(r => r.id === id), { save: api.createEvaluation, exportUrl: api.exportUrl(), reload: load, toast });
 }
 
 function rememberReplay(id) {
@@ -114,45 +90,9 @@ function openReplay(id) {
   actions.openRun(id);
 }
 
-function bindBacktestForm(form) {
-  const names = { strategyFile: 'backtestStrategyFile', capital: 'backtestCapital', from: 'backtestFrom', to: 'backtestTo' };
-  const button = form.querySelector('[type="submit"]');
-  const busy = value => {
-    actions.setBacktestForm({ backtestPending: value });
-    const activeButton = $('#backtest-form [type="submit"]');
-    if (!activeButton) return;
-    activeButton.disabled = value;
-    activeButton.setAttribute('aria-busy', String(value));
-    activeButton.textContent = value ? '正在回测…' : '运行回测';
-  };
-  form.oninput = e => {
-    const field = names[e.target.name];
-    if (field) actions.setBacktestForm({ [field]: e.target.value });
-  };
-  form.onsubmit = async e => {
-    e.preventDefault();
-    if (button.disabled || state.backtestPending) return;
-    const data = new FormData(form);
-    const command = {
-      strategyFile: data.get('strategyFile'), capital: Number(data.get('capital')),
-      from: data.get('from') || undefined, to: data.get('to') || undefined,
-    };
-    busy(true);
-    try {
-      const run = await api.runBacktest(command);
-      actions.addBacktestRun(run);
-      openReplay(run.id);
-    } catch (error) {
-      toast(error.message);
-    } finally {
-      busy(false);
-    }
-  };
-}
-
 function bindDashboard() {
   const form = $('#backtest-form');
-  if (form) bindBacktestForm(form);
+  if (form) bindBacktestForm(form, { state, actions, api, openReplay, toast });
   document.querySelectorAll('[data-timeframe]').forEach(el => {
     el.onclick = () => actions.setTimeframe(el.dataset.timeframe);
   });

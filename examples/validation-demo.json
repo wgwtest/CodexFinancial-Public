@@ -1,0 +1,14 @@
+{
+  "symbol": "DEMO",
+  "capital": 100000,
+  "windowSessions": 10,
+  "periods": {
+    "train": { "from": "2026-01-05", "to": "2026-02-06" },
+    "validation": { "from": "2026-02-09", "to": "2026-03-13" },
+    "holdout": { "from": "2026-03-16", "to": "2026-04-17" }
+  },
+  "strategies": [
+    { "schema": "StrategyConfig/v2", "id": "hold", "version": "1", "ruleSet": "hold" },
+    { "schema": "StrategyConfig/v2", "id": "fixed", "version": "1", "ruleSet": "fixed" }
+  ]
+}

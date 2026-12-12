@@ -1,9 +1,10 @@
-// StrategyRuleSet/v1 规则合同。
+import { validQuantity } from '../../contracts/trading-policy.mjs';
+// StrategyRuleSet/v2 规则合同。
 // 规则只读取稳定上下文并产生订单意图，不修改现金、持仓、成本或成交事实。
-export const RULE_SET_SCHEMA = 'StrategyRuleSet/v1';
+export const RULE_SET_SCHEMA = 'StrategyRuleSet/v2';
 
-const REQUIRED = ['id', 'version', 'schema', 'parameters', 'prepare', 'createState', 'schedule',
-  'executionPriority', 'onDay', 'onCorporateAction', 'planExit', 'planEntry', 'onFill', 'onArm',
+const REQUIRED = ['id', 'version', 'schema', 'parameters', 'createFeatures', 'createState', 'schedule',
+  'executionPriority', 'onDay', 'onCorporateAction', 'planExit', 'planEntry', 'onFill',
   'onBarClose', 'finalize'];
 
 /** 校验规则集合是否满足合同；引擎只接受通过校验的规则实现。 */
@@ -13,9 +14,12 @@ export function assertRuleSet(ruleSet) {
   for (const key of REQUIRED) {
     if (ruleSet[key] === undefined || ruleSet[key] === null) throw new Error('规则集合缺少合同成员 ' + key);
   }
-  for (const key of ['prepare', 'createState', 'schedule', 'executionPriority', 'onDay', 'onCorporateAction',
-    'planExit', 'planEntry', 'onFill', 'onArm', 'onBarClose', 'finalize']) {
+  for (const key of ['createFeatures', 'createState', 'schedule', 'executionPriority', 'onDay', 'onCorporateAction',
+    'planExit', 'planEntry', 'onFill', 'onBarClose', 'finalize']) {
     if (typeof ruleSet[key] !== 'function') throw new Error('规则集合成员 ' + key + ' 需要是函数');
+  }
+  if (ruleSet.onTrigger !== undefined && typeof ruleSet.onTrigger !== 'function') {
+    throw new Error('onTrigger 需要是函数');
   }
   return ruleSet;
 }
@@ -36,17 +40,29 @@ export function assertRuleSet(ruleSet) {
  * @param {boolean} input.reservedBuyWindow 本窗口是否已预留买入窗口
  */
 export function createRuleContext({ config, clock, market, portfolio, pending, fee, state, runtime, reservedBuyWindow }) {
-  return { config, clock, market, portfolio, pending, fee, state, runtime, reservedBuyWindow };
+  return Object.freeze({
+    config, clock: Object.freeze(clock), market: Object.freeze(market), portfolio: freezeTree(portfolio),
+    pending: pending && freezeTree(structuredClone(pending)), fee, state, runtime,
+    reservedBuyWindow: !!reservedBuyWindow,
+  });
+}
+
+export function freezeTree(value) {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+    for (const part of Object.values(value)) freezeTree(part);
+    Object.freeze(value);
+  }
+  return value;
 }
 
 /** 校验即将提交的订单意图；意图不得携带成交事实。 */
-export function assertOrderIntent(intent) {
+export function assertOrderIntent(intent, available = 0) {
   if (!intent || typeof intent !== 'object') throw new Error('订单意图需要是对象');
   if (intent.side !== 'buy' && intent.side !== 'sell') throw new Error('订单意图 side 无效');
   if (intent.type !== 'limit' && intent.type !== 'market') throw new Error('订单意图 type 无效');
-  if (!Number.isInteger(intent.qty) || intent.qty <= 0 || intent.qty % 100 !== 0) {
-    throw new Error('订单意图数量必须是正整手');
+  if (!validQuantity(intent.side, intent.qty, available)) {
+    throw new Error('订单意图数量必须是正整手，卖出可包含全部零股');
   }
-  if (intent.type === 'limit' && !(intent.limit > 0)) throw new Error('限价意图需要有效限价');
+  if (intent.type === 'limit' && (!Number.isFinite(intent.limit) || intent.limit <= 0)) throw new Error('限价意图需要有效限价');
   return intent;
 }

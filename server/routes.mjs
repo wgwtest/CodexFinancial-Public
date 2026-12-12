@@ -1,8 +1,6 @@
 // API 路由适配器：解析请求并调用应用服务。
 // 不写业务数据、不构造领域结果，也不直接访问文件系统。
-import {
-  bootstrapView, candleFrame, experimentDetail, experimentList, forecastRows, strategyReplay,
-} from '../application/workspace-service.mjs';
+import { readWorkspace, requireMarket } from '../application/workspace-service.mjs';
 import { strategyCatalog } from '../application/strategy-catalog.mjs';
 import { runCapitalBacktest } from '../application/backtest-service.mjs';
 import {
@@ -50,38 +48,24 @@ export function createApiHandler({ markets, backtests, personal, strategy, strat
       return true;
     }
     const symbol = url.searchParams.get('symbol') ?? 'DEMO';
-    const market = markets.get(symbol);
-    if (!market) {
-      throw new ApplicationError(404, '此证券尚无本机行情缓存。请先运行 npm run market:sync。');
+    const query = Object.fromEntries(url.searchParams);
+    const views = {
+      'GET /api/bootstrap': 'bootstrap', 'GET /api/forecasts': 'forecasts',
+      'GET /api/experiments': 'experiments', 'GET /api/experiment': 'experiment',
+      'GET /api/strategy-trades': 'replay', 'GET /api/candles': 'candles',
+    };
+    if (views[route]) {
+      reply(res, 200, readWorkspace({ markets, backtests, personal, strategy, symbol, query, view: views[route] }));
+      return true;
     }
-    const context = { market, markets, backtests, strategy, sourceDigest };
-    const events = () => personal.eventsFor(symbol);
-    const query = url.searchParams;
-
+    if (!markets.list().some(item => item.symbol === symbol)) throw new ApplicationError(404, '未知证券');
     switch (route) {
-      case 'GET /api/bootstrap':
-        reply(res, 200, bootstrapView(context));
-        return true;
-      case 'GET /api/forecasts':
-        reply(res, 200, forecastRows({ events: events(), market, query }));
-        return true;
-      case 'GET /api/experiments':
-        reply(res, 200, experimentList({ events: events(), market }));
-        return true;
-      case 'GET /api/experiment':
-        reply(res, 200, experimentDetail({ events: events(), market, query }));
-        return true;
-      case 'GET /api/strategy-trades':
-        reply(res, 200, strategyReplay({ ...context, run: query.get('run') }));
-        return true;
-      case 'GET /api/candles':
-        reply(res, 200, candleFrame({ ...context, query }));
-        return true;
       case 'GET /api/export':
         reply(res, 200, exportRecords(personal, symbol, forecastContract), ATTACHMENT);
         return true;
       case 'POST /api/backtests': {
         const command = await readJsonObject(req);
+        const market = requireMarket(markets, symbol);
         reply(res, 201, runCapitalBacktest({ market, backtests, strategyRepository, sourceDigest, command }));
         return true;
       }

@@ -20,8 +20,8 @@ test('策略文件只定义规则，回测本金作为独立实参注入', () =>
     assert.equal(Object.hasOwn(strategy, 'capital'), false, file);
     assert.equal(strategy.rules.betaWeights[0], .115, file);
     const input = resolveBacktestInput(demoMarket);
-    const first = runBacktest(input, { strategy, capital: 100000, profileId: '32' });
-    const second = runBacktest(input, { strategy, capital: 173246.58, profileId: '64' });
+    const first = runBacktest(input, { strategy, capital: 100000 });
+    const second = runBacktest(input, { strategy, capital: 173246.58 });
     assert.deepEqual(first.config, second.config);
     assert.deepEqual([first.summary.capital, second.summary.capital], [100000, 173246.58]);
   }
@@ -48,6 +48,8 @@ test('按人民币运行并保存回测，换本金时保留同一套策略和�
   assert.equal(second.status, 201);
   const b = await second.json();
   assert.notEqual(a.id, b.id);
+  assert.equal(a.strategyHash, b.strategyHash);
+  assert.notEqual(a.comparisonKey, b.comparisonKey);
   assert.equal(a.strategy, 'B7-High-Window');
   assert.deepEqual([a.metrics.capital, b.metrics.capital], [100000, 200000]);
   assert.deepEqual([a.from, a.to, a.snapshot], [b.from, b.to, b.snapshot]);
@@ -58,16 +60,17 @@ test('按人民币运行并保存回测，换本金时保留同一套策略和�
   assert.equal((await (await launch(command)).json()).id, a.id);
   const replayUrl = base + '/api/strategy-trades?symbol=DEMO&run=' + a.id;
   const replay = await (await fetch(replayUrl)).json();
-  assert.deepEqual(replay.priceWindows, small.priceWindows);
+  assert.deepEqual(replay.priceWindows, small.facts.priceWindows);
   assert.ok(replay.priceWindows.some(window => window.buy > 0));
   assert.ok(replay.priceWindows.some(window => window.arm > 0 || window.sell > 0));
-  const { priceWindows, ...legacy } = small;
-  const runFile = path.join(backtestDir, 'runs', a.id + '.json');
-  await writeFile(runFile, JSON.stringify(legacy));
-  assert.deepEqual((await (await fetch(replayUrl)).json()).priceWindows, priceWindows);
-  legacy.provenance.digest = 'different-input';
-  await writeFile(runFile, JSON.stringify(legacy));
-  assert.equal((await (await fetch(replayUrl)).json()).priceWindows, null);
+  const runFile = path.join(backtestDir, 'v3', 'runs', a.id + '.json');
+  for (const invalid of [{ ...small, schema: 'BacktestResult/v2' },
+    { ...small, facts: { ...small.facts, priceWindows: [] } }, { ...small, sessions: [] }]) {
+    await writeFile(runFile, JSON.stringify(invalid));
+    assert.equal((await fetch(replayUrl)).status, 404);
+  }
+  await writeFile(runFile, JSON.stringify(small));
+  assert.equal((await launch({ ...command, profileId: '32' })).status, 400);
   assert.equal((await fetch(base + '/api/candles?symbol=DEMO&timeframe=1d&run=' + a.id)).status, 200);
   assert.equal((await launch({ ...command, capital: -1 })).status, 400);
   assert.equal((await launch({ ...command, capital: 10000.001 })).status, 400);
@@ -77,15 +80,15 @@ test('按人民币运行并保存回测，换本金时保留同一套策略和�
 });
 
 test('顶栏只有一个策略入口，结果区为六项指标各显示一个数值', () => {
-  const olderRun = { id: 'legacy', strategy: 'B7-High', version: '1', profile: '32', metrics: { capital: 78784 } };
-  const exactRun = { ...olderRun, id: 'exact', profile: 'capital', metrics: { capital: 100000 } };
+  const olderRun = { id: 'legacy', strategy: 'B7-High', version: '1', metrics: { capital: 78784 } };
+  const exactRun = { ...olderRun, id: 'exact', metrics: { capital: 100000 } };
   const scheme = { file: 'b7-high.json', id: 'B7-High', version: '1', active: true, valid: true };
   const { state, actions } = createAppStore({ page: 'overview', strategyView: null, timeframe: '1h' });
   actions.applySchemes({ active: scheme.file, strategies: [scheme] });
   actions.applyBootstrap({ strategyRuns: [olderRun, exactRun], firstDate: '2026-01-05', snapshotDate: '2026-12-09',
     symbol: '002368.SZ', instruments: [], quote: { asOf: '2026-12-09 15:00:00' } }, []);
   assert.equal(state.strategyView, 'exact');
-  actions.applyReplay({ books: [{ id: 'exact', capital: 100000, net: 4321.01, returnPct: 4.32101,
+  actions.applyReplay({ books: [{ id: 'exact', capital: 100000, liquidationNet: 4321.01, liquidationReturnPct: 4.32101, counts: { buy: 1, add: 0, sell: 0 }, tradedDays: 1,
     maxDDPct: 2.4, maxDeployed: 12500, finalShares: 100,
     trades: [{ time: '2026-05-05 10:00:00', kind: 'buy' }] }] }, null);
   const result = overview(state, '');

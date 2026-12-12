@@ -6,6 +6,7 @@ const marketSource = 'BaoStock 历史行情';
 const barTimes = ['10:00', '10:30', '11:00', '11:30', '13:30', '14:00', '14:30', '15:00'];
 
 function row(time, raw) {
+  if (raw.slice(0, 5).some(value => value == null || String(value).trim() === '')) throw new Error('行情字段为空');
   const [open, high, low, close, volume] = raw.map(Number);
   if (![open, high, low, close, volume].every(Number.isFinite) || low <= 0 ||
       high < Math.max(open, close) || low > Math.min(open, close) || volume < 0) {
@@ -31,9 +32,11 @@ export function normalizeMarket(instrument, payload, benchmark) {
   if (payload.symbol !== instrument.symbol || payload.source !== 'BaoStock' || payload.adjustment !== 'unadjusted') {
     throw new Error('行情文件的证券、来源或复权口径不符');
   }
+  if (payload.daily.some(row => !['0', '1'].includes(row[8]))) throw new Error('交易状态缺失或未知');
   const daily = payload.daily
     .filter(raw => raw[8] === '1')
-    .map(([date, ticker, o, h, l, c, reference, v]) => {
+    .map(([date, ticker, o, h, l, c, reference, v, , isST]) => {
+      if (isST !== undefined && isST !== '0') throw new Error(date + ' 未支持风险警示或未知证券状态');
       if (!validDate(date) || ticker !== instrument.ticker || !(+reference > 0)) throw new Error('日线日期、代码或昨收无效');
       return { ...row(date + ' 15:00:00', [o, h, l, c, v]), reference: +reference };
     });
@@ -48,11 +51,17 @@ export function normalizeMarket(instrument, payload, benchmark) {
     return [time, row(time, values)];
   }));
   if (minute.size !== payload.intraday.length) throw new Error('分钟线存在重复时间');
+  const sessions = new Set(daily.map(day => day.time.slice(0, 10)));
+  for (const time of minute.keys()) {
+    if (!sessions.has(time.slice(0, 10)) || !barTimes.includes(time.slice(11, 16))) {
+      throw new Error('分时行情在交易日或窗口以外 ' + time);
+    }
+  }
   const days = daily.map(day => {
     const date = day.time.slice(0, 10);
     const bars = barTimes.map(end => minute.get(date + ' ' + end + ':00'));
     return { date, open: day.open, close: day.close, reference: day.reference,
-      high: day.high, low: day.low,
+      high: day.high, low: day.low, volume: day.volume,
       b: bars.filter(Boolean).map(bar => ({ stamp: bar.time, o: bar.open, h: bar.high, l: bar.low, c: bar.close, v: bar.volume })), bars };
   });
   const frames = {
@@ -70,8 +79,12 @@ export function normalizeMarket(instrument, payload, benchmark) {
     if (!validDate(date) || !(+value > 0)) throw new Error('指数日期或点位无效');
     return { time: date + ' 15:00:00', value: +value };
   });
+  if (orderedBenchmark.some((row, i) => i && row.time <= orderedBenchmark[i - 1].time)) {
+    throw new Error('指数日期重复或乱序');
+  }
   return {
     schema: MARKET_SNAPSHOT_SCHEMA,
+    riskFlagsAvailable: payload.daily.every(row => row[8] === '0' || row[9] === '0'),
     ...instrument, quote, snapshotDate, firstDate, days, synthetic: false,
     requestedFrom: payload.requestedFrom ?? firstDate, actions: payload.actions, benchmarkRows: orderedBenchmark,
     candles(frame, from, until) {

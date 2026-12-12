@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { resolveBacktestInput, runBacktestReport, saveBacktestResult } from '../application/backtest-service.mjs';
+import { marketRange, resolveBacktestInput, runBacktestReport, saveBacktestResult } from '../application/backtest-service.mjs';
 import { readInstrumentCatalog } from '../market/adapters/file-instrument-catalog.mjs';
 import { validDate } from '../market/contracts/instrument-catalog.mjs';
 import { createMarketRepository } from '../market/adapters/file-market-repository.mjs';
@@ -12,7 +12,7 @@ import { createBacktestRepository } from '../storage/backtest-repository.mjs';
 import { createSourceDigest } from '../storage/source-digest.mjs';
 import { createStrategyRepository } from '../storage/strategy-repository.mjs';
 import { validateStrategy } from '../strategy/backtest.mjs';
-import { legacyReplayPresets } from '../strategy/legacy-replay-presets.mjs';
+import { DEFAULT_CAPITAL } from '../contracts/run-request.mjs';
 import {
   backtestDirectory, marketDirectory, openBacktestDirectory, personalDirectory,
 } from '../storage/paths.mjs';
@@ -29,19 +29,16 @@ function main() {
 
   const namedMarket = values.demo ? 'DEMO' : values.symbol;
   const [inputFile, ...args] = namedMarket ? [null, ...positionals] : positionals;
-  if ((!namedMarket && !inputFile) || args.length > 3 || (values.demo && values.symbol) || (values.save && !namedMarket)) {
+  if ((!namedMarket && !inputFile) || args.length > 2 || (values.demo && values.symbol) || (values.save && !namedMarket)) {
     throw new Error(USAGE);
   }
 
   const repository = createStrategyRepository(new URL('./strategy/config/b7-high.json', ROOT));
   const strategy = validateStrategy(values.config ? repository.read(values.config) : repository.read());
-  const explicitLegacy = values.capital === undefined && Object.hasOwn(legacyReplayPresets(strategy), args[0]);
-  const profileId = explicitLegacy ? args[0]
-    : values.capital === undefined ? Object.keys(strategy.profiles ?? {})[0] : undefined;
-  const capital = profileId === undefined ? Number(values.capital ?? 100000) : undefined;
-  const dates = explicitLegacy ? args.slice(1) : args;
+  const capital = Number(values.capital ?? DEFAULT_CAPITAL);
+  const dates = args;
   if (dates.length > 2 || !dates.every(validDate)) throw new Error(USAGE);
-  const [requestedStart, to] = dates;
+  const [requestedStart, requestedEnd] = dates;
 
   const catalog = readInstrumentCatalog(new URL('./market/config/instruments.json', ROOT));
   const markets = createMarketRepository({ directory: marketDirectory, catalog, synthetic: demoMarket });
@@ -51,17 +48,18 @@ function main() {
   const input = market
     ? resolveBacktestInput(market)
     : { schema: 'BacktestInput/v1', symbol: 'user-provided', days: JSON.parse(fs.readFileSync(inputFile, 'utf8')) };
-  const from = requestedStart ?? market?.requestedFrom;
-  const source = market ? (market.synthetic ? 'synthetic' : market.quote.source) : 'user-provided';
+  const range = { from: requestedStart, to: requestedEnd };
+  const { from, to } = market ? marketRange(input, strategy, market, range) : range;
+  const source = market?.quote.source ?? 'user-provided';
 
-  const { report, backtest } = runBacktestReport(input, {
-    strategy, capital, profileId, from, to, source, symbol: market?.symbol,
+  const { report, backtest, sessions } = runBacktestReport(input, {
+    strategy, capital, from, to, source, symbol: market?.symbol,
     sourceDigest: createSourceDigest(ROOT),
   });
 
   if (values.save) {
     const directory = openBacktestDirectory(backtestDirectory, marketDirectory, personalDirectory);
-    report.saved = saveBacktestResult(createBacktestRepository(directory), { report, backtest, market });
+    report.saved = saveBacktestResult(createBacktestRepository(directory), { report, backtest, market, sessions });
   }
 
   console.log(JSON.stringify(report, null, 2));

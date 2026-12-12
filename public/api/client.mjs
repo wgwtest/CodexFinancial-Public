@@ -24,7 +24,7 @@ export function createApiClient(symbol) {
 
   return {
     symbol,
-    bootstrap: () => requestJson('/api/bootstrap'),
+    bootstrap: run => requestJson('/api/bootstrap', { params: { run } }),
     strategies: () => requestJson('/api/strategies'),
     experiments: () => requestJson('/api/experiments'),
     experiment: query => requestJson('/api/experiment', { params: query }),

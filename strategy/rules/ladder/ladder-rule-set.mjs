@@ -1,24 +1,20 @@
 // 阶梯规则适配器：把稳定上下文转换为订单意图。
 // 只依赖规则合同与纯计算工具，不导入引擎、撮合、应用服务或任何 IO。
-import { cents, ceil, exitPrice, lot, roundedDown } from '../../../shared/pricing.mjs';
+import { ceil, exitPrice, lot, roundedDown } from '../../../shared/pricing.mjs';
 import { RULE_SET_SCHEMA } from '../../contracts/rule-set.mjs';
 import { parameters, defaults } from './parameters.mjs';
 
 const mean = values => values.reduce((sum, value) => sum + value, 0) / values.length;
-const featureCache = new WeakMap();
 
-/** 预计算市场特征；按输入序列缓存，同一序列与同一参数只计算一次。 */
-function prepare(input, config) {
+// 每次运行独立维护历史。特征在日初读取，收盘后才接收当日完整数据。
+function createFeatures(config) {
   const rules = config.rules;
   const riskLen = rules.betaRiskTrendLen ?? 0;
-  const key = `${rules.betaLookback}/${rules.betaSlowLen}/${rules.betaBreakoutDays ?? 5}/${rules.betaRetestAge ?? 5}/${riskLen}`;
-  const cached = featureCache.get(input) ?? new Map();
-  if (cached.has(key)) return cached.get(key);
   const breakoutLength = rules.betaBreakoutDays ?? 5;
   const retestAge = rules.betaRetestAge ?? 5;
   const lookback = Math.max(rules.betaSlowLen + 6, rules.betaLookback + 3, breakoutLength + retestAge + 4, riskLen + 6, 22);
   const history = [];
-  const features = input.map(day => {
+  function open(day) {
     if (day.dividend || day.splitRatio) {
       const adjust = value => Math.max(.01, (value - (day.dividend ?? 0)) / (day.splitRatio ?? 1));
       for (const candle of history) {
@@ -73,13 +69,13 @@ function prepare(input, config) {
       riskTrend,
       priorCount: history.length,
     };
+    return values;
+  }
+  function close(day) {
     history.push({ close: day.close, low: Math.min(...day.b.map(b => b.l)), high: Math.max(...day.b.map(b => b.h)), atr: day.atrBefore });
     if (history.length > lookback) history.shift();
-    return values;
-  });
-  cached.set(key, features);
-  featureCache.set(input, cached);
-  return features;
+  }
+  return { open, close };
 }
 
 function entrySignal(rules, feature, day, preceding) {
@@ -204,7 +200,8 @@ function marketView(context) {
   const repaired = !!trend && trend.rising && market.feature.fastAvg >= trend.average;
   const strictRecovery = repaired &&
     market.day.reference >= trend.shortTop - (context.config.rules.betaRearmTopATR ?? 1) * market.atr;
-  return { trend, repaired, strictRecovery, benchmarkOK: benchmarkAllows(context.config.rules, market.feature, market.broad) };
+  return { trend, repaired, strictRecovery, benchmarkOK: benchmarkAllows(context.config.rules, market.feature,
+    market.day.benchmarks?.[context.config.rules.betaMarketProxy ?? 'mixed']) };
 }
 
 /** 交易日开始：更新再入场许可，不产生订单。 */
@@ -263,7 +260,7 @@ function planExit(context) {
       reason = 'account_loss_exit';
     } else if (age >= maxHold) {
       reason = 'time_exit';
-    } else if (risk.betaMarketRisk && market.broad && market.broad.d15 < -risk.betaMarketRisk &&
+    } else if (risk.betaMarketRisk && market.day.benchmarks?.[config.rules.betaMarketProxy ?? 'mixed']?.d15 < -risk.betaMarketRisk &&
       age >= risk.betaDamageMinAge && market.lastKnown * shares < portfolio.cost * .96) {
       reason = 'loss_exit';
     } else if (age >= risk.betaDamageMinAge && hitStop ||
@@ -276,13 +273,14 @@ function planExit(context) {
     }
   }
   cycle.exitReason = reason;
-  const trailingTarget = exitStyle === 'trail' && cycle.tailSince === null && !reason ? target : null;
-  if (portfolio.lastBuyDay >= clock.dayIndex) return { age, reason, trailingTarget, sell: null };
+  const trigger = exitStyle === 'trail' && cycle.tailSince === null && !reason
+    ? { key: 'arm', price: target, matches: close => close >= target } : null;
+  if (portfolio.lastBuyDay >= clock.dayIndex) return { age, reason, trigger: null, sell: null };
 
   const tailTarget = ceil(Math.max(breakeven, cycle.peakAtArm) + risk.betaTailCapATR * cycle.atrAtArm);
   let sellQty = shares;
   let limit = cycle.tailSince !== null ? tailTarget : target;
-  let clipBasis = 0;
+  let useLastLot = false;
   if (!reason && !reservedBuyWindow && exitStyle === 'clip' && ledgerCycle.lastLot && cycle.stage > 1 &&
     cycle.clipCount < (risk.betaClipMax ?? 1)) {
     const clipQty = Math.min(lot(shares - 100), lot(ledgerCycle.lastLot.qty * (risk.betaClipFraction ?? 1)));
@@ -293,7 +291,7 @@ function planExit(context) {
       if (target - clipLimit > (risk.betaClipSeparation ?? .8) * atr && market.lastKnown < breakeven - .2 * atr) {
         sellQty = clipQty;
         limit = clipLimit;
-        clipBasis = lotCost;
+        useLastLot = true;
       }
     }
   }
@@ -304,16 +302,16 @@ function planExit(context) {
     const qty = exitStyle === 'split' && shares >= 200
       ? Math.max(100, Math.min(lot(shares - 100), lot(shares * risk.betaLockedFrac)))
       : sellQty;
-    intent = { type: 'limit', qty, reason: clipBasis ? 'clip_low_cost_lot' : qty < shares ? 'profit_partial' : 'basket_target' };
+    intent = { type: 'limit', qty, reason: useLastLot ? 'clip_low_cost_lot' : qty < shares ? 'profit_partial' : 'basket_target' };
   } else if (!reservedBuyWindow && cycle.tailSince !== null && risk.betaTailCapATR > 0) {
     intent = { type: 'limit', qty: shares, reason: 'profit_limit' };
   }
-  return { age, reason, trailingTarget, sell: { sellQty, limit, clipBasis, intent } };
+  return { age, reason, trigger, sell: { limit, useLastLot, intent } };
 }
 
 /** 规划买入意图；返回 null 表示本窗口不产生买入计划。 */
 function planEntry(context) {
-  const { config, clock, market, portfolio, pending, state, fee, runtime } = context;
+  const { config, clock, market, portfolio, pending, state } = context;
   const { rules, risk } = config;
   const { slot } = clock;
   const cycle = state.cycle;
@@ -323,8 +321,6 @@ function planEntry(context) {
   const feature = market.feature;
   const atr = market.atr;
   const shares = portfolio.shares;
-  const cash = portfolio.cash;
-  const cost = portfolio.cost;
   if (!benchmarkOK && (!shares || rules.betaMarketGateAdds)) return null;
   if (rules.betaLongGate && (!shares || rules.betaLongGateAdds)) {
     const mild = !!trend && feature.fastAvg >= trend.average * (1 - (rules.betaLongGap ?? .04));
@@ -355,7 +351,13 @@ function planEntry(context) {
   }
   if (!plan) return null;
   const limit = ceil(Math.min(plan.observation + Math.max(.03, rules.betaEntryBufferATR * atr),
-    plan.threshold ?? Infinity, cents(day.reference * 1.1)));
+    plan.threshold ?? Infinity, market.day.policy.upper));
+  return sizeOrder(context, plan, limit);
+}
+
+function sizeOrder(context, plan, limit) {
+  const { market: { feature, atr, day }, portfolio: { shares, cash, cost }, state: { cycle } } = context;
+  const { config: { rules, risk }, clock, fee, runtime } = context;
   const weakTrend = rules.betaWeakTrendScale && feature.slowWarm && !feature.slowRising &&
     feature.fastAvg < feature.slowAvg * (1 - (rules.betaWeakTrendThreshold ?? .04));
   const volSize = rules.betaVolTarget
@@ -384,7 +386,8 @@ function planEntry(context) {
   const miss = runtime?.skipBuyDates?.has(day.date) || runtime?.skipBuyStamps?.includes(clock.stamp);
   const order = { ...plan, side: 'buy', stamp: clock.stamp, qty, limit, volScale,
     expires: Math.min(clock.barCount - 1, clock.barIndex + (rules.betaRestBars ?? 0)) };
-  return { order, miss };
+  return { order, miss, resting: !!(rules.betaRestBars || rules.betaRestIntrabar),
+    blockedBy: !qty && cash < limit * 100 + fee(limit, 100, 'buy') ? 'cash' : 'risk_budget' };
 }
 
 /** 成交后更新规则自有状态；返回需要引擎提交到账本的风控指令。 */
@@ -459,11 +462,12 @@ function finalize(context) {
 
 export const ladderRuleSet = {
   id: 'ladder',
+  requiresATR: true,
   version: '1',
   schema: RULE_SET_SCHEMA,
   parameters,
   defaults,
-  prepare,
+  createFeatures,
   createState,
   schedule,
   executionPriority,
@@ -472,7 +476,7 @@ export const ladderRuleSet = {
   planExit,
   planEntry,
   onFill,
-  onArm,
+  onTrigger: onArm,
   onBarClose,
   finalize,
 };

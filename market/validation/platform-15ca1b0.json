@@ -1,0 +1,162 @@
+[
+  {
+    "symbol": "002368.SZ",
+    "file": "b7-high-tuned-a.json",
+    "capital": 100000,
+    "transactions": 21,
+    "fills": "70e1b87b2776e2a94123ddaebb1c7f0d0555b1a480dc2d52eac6d6656f211a46",
+    "equity": "c81355ec813cbc2b24c053b24d6d5f8de8fc2b047bb4710d8913c3d1a2a41181",
+    "cycles": "6887b3e056a2367c9cb7c4988515b52b54177709a70835d41ad9e72fe1b6449a",
+    "lines": "7cff5b18a0424b6ea2fab449abe861f1d2c1bd74cd6a291c01ea4eb25eff9f1b"
+  },
+  {
+    "symbol": "002368.SZ",
+    "file": "b7-high-tuned-a.json",
+    "capital": 157568,
+    "transactions": 21,
+    "fills": "ae05f9a44a85bf5b2fb30341b30d1a72670825af7c14eff67d0991c89955cabf",
+    "equity": "453f3b17ecec154d6cc0ca3dda08c7ca34cd3389610d64bcea74084dd057831e",
+    "cycles": "13b0b1ce5cedad778f301cb3cba020f53c6d74e31d4163aab79006c820b1ac65",
+    "lines": "d8bd243d0b692851e08c7fcbb56827512165680628113296809edab0c6ad3d51"
+  },
+  {
+    "symbol": "002368.SZ",
+    "file": "b7-high-tuned-b.json",
+    "capital": 100000,
+    "transactions": 22,
+    "fills": "301453a7e3345e681efc6c2786f5d87739b5276f8d26bcf645dafbdae461ff57",
+    "equity": "0df859d77059292ed07b9514540bd02dd7d1a9734b6f5c92374f530248807a0f",
+    "cycles": "da3199a2520c3ebc7588df4e8cd9e7f1661894803c9c86393d62f513109b0a42",
+    "lines": "5dd4fa7daf1f7bb6359039c560d28c76d4eee69a5d00460dfbc34e15b15d7fce"
+  },
+  {
+    "symbol": "002368.SZ",
+    "file": "b7-high-tuned-b.json",
+    "capital": 157568,
+    "transactions": 22,
+    "fills": "01cfd34b6bd621bf25f363b81535d3df44e8e7ff26be5e088200b1f0d952fb9f",
+    "equity": "10236fd7733b0b9b5295e94efec74ae047264c061bc69f6a73f0c6ae514a40a0",
+    "cycles": "853ca8cbf1f36558706de521334cc068dd5aa279ab9a2bebf8809744b4249b86",
+    "lines": "c08e7e98c556820256a732e89a23cb5f594068e34d2d4260201287283bc1417f"
+  },
+  {
+    "symbol": "002368.SZ",
+    "file": "b7-high-window.json",
+    "capital": 100000,
+    "transactions": 20,
+    "fills": "e62f8432624b3c52eba5ec6d3aa19de447ad085c88d5c60db4891fed9b29a6a3",
+    "equity": "d691dbee05f50535af9942883dcba4d3da42e054f5c323ed34dae1cee8626379",
+    "cycles": "30715609298800142348540aa83212cb3206437965e740f358163c6e5d2e95c7",
+    "lines": "4c5da0b476c8f5339a626482ebdc4eabfbeb4d20cf68405ceac230e101610cd2"
+  },
+  {
+    "symbol": "002368.SZ",
+    "file": "b7-high-window.json",
+    "capital": 157568,
+    "transactions": 20,
+    "fills": "99754871d781dabe67a81e301d9d1951d3cf4e635261a4d6ada2aad072736108",
+    "equity": "a556f1660ae3d1864a88de1c38a3abd6fa5d371a520305d638bd9d4e3da7eabd",
+    "cycles": "4686525608e89b4cf3284205ee3edd29331eb5298e50378fde0749287410fa70",
+    "lines": "604a08cd718047910dd23e4a2131acace98facb8d2634341cbc3701ffc9b49a6"
+  },
+  {
+    "symbol": "002368.SZ",
+    "file": "b7-high.json",
+    "capital": 100000,
+    "transactions": 20,
+    "fills": "92304608fadfd9c06b95c405226faf2b023127d7480d647ad5bc4c682bdee6ce",
+    "equity": "f847a4cd96924ad0a81323a2c92cce3ebb8f9b295e71f86e06ad27d1636b314f",
+    "cycles": "23431929bfbe3da64df571da1bfe90b01fe816509e366b7313e108421cdc186a",
+    "lines": "cd18ae7c6e322e9130057259676bdc3ff2f26fd3e8a1863750bf078ff2215aa0"
+  },
+  {
+    "symbol": "002368.SZ",
+    "file": "b7-high.json",
+    "capital": 157568,
+    "transactions": 20,
+    "fills": "8b452434b4b8f3b53281529a8ad5613f4df2668e4c4803a211b261bc7877bb4d",
+    "equity": "1e93fc979e843bde4b37a3c3623cc5f225a87a104632e6a41cd39c6054f6a6e8",
+    "cycles": "683967c698f2cb6eae267ba98edd75b333a375037f38a69e7884205bdce9e03c",
+    "lines": "844096e45302225b1874be5d5ea0017f806ac76a369e4f8822cb91c56de7f5de"
+  },
+  {
+    "symbol": "002415.SZ",
+    "file": "b7-high-tuned-a.json",
+    "capital": 100000,
+    "transactions": 15,
+    "fills": "15aa57646150d1a2b907903aa7208c86f804f5a7f5a612ca12f4fdbf2d638be4",
+    "equity": "a088d6e9cb3e4f4cda24d3171bda86ff424d987b2d5fb3130919c661816506c0",
+    "cycles": "43a521393cd24b9312167d1a5bcf69867242a1dc8e315ffe0e12c53a9eb5dbad",
+    "lines": "e1378b868900adf54993a0195aeec2865a6ba1a569f0a91c2854de9ad95ae934"
+  },
+  {
+    "symbol": "002415.SZ",
+    "file": "b7-high-tuned-a.json",
+    "capital": 157568,
+    "transactions": 15,
+    "fills": "fd6c6b08a67ceddf090d25a48ce490aecf702f8e300f267a0d220052ee3ee507",
+    "equity": "c62bdbcc931eab7b93c9fa6c34dccf22027846ac660390356441b0a31ab896f8",
+    "cycles": "9e8d4b0b414f3ae526ba7855cc2a9accc5263357e5ca1f0ff09fc6d88b30e665",
+    "lines": "28c76432e93471c92b06f481f8e7b733f71c0425042db3decd4f388674150cb7"
+  },
+  {
+    "symbol": "002415.SZ",
+    "file": "b7-high-tuned-b.json",
+    "capital": 100000,
+    "transactions": 17,
+    "fills": "4efd90c0382a24b8a4c46be35f9085c0b5f5fef1b9dc088ef9d15ce9cdfd1b41",
+    "equity": "4efc3e8488de8b7fb67f5d2bf8991483eac7460d77ec50c34564819291c90ffa",
+    "cycles": "b2014b4f4546c2cdcc191e88c96e2310503aa23e38d8b6da9645339dc9383fb7",
+    "lines": "f599e1d2331e710429e266076e6e63500c7c91e9cc0bc5600a4f3d429ae8cefd"
+  },
+  {
+    "symbol": "002415.SZ",
+    "file": "b7-high-tuned-b.json",
+    "capital": 157568,
+    "transactions": 17,
+    "fills": "83b9d42e7de2137bcdccaab64684305800da2c9f712bbbbff047e52c3cf95966",
+    "equity": "59008bc64fc1ba37c5d43d1fd9d90bb8810aa9a414e019b83c8e15deda2e9b87",
+    "cycles": "3de28ece2ec840cd875fd2281da100f138ce2030d7343db4800d006663fe4cd9",
+    "lines": "2ff1298df04d60bf37b06d4fa5e314771867f130546dd7f972b43c0e50fb7ed5"
+  },
+  {
+    "symbol": "002415.SZ",
+    "file": "b7-high-window.json",
+    "capital": 100000,
+    "transactions": 14,
+    "fills": "a77f90a2d2425ec5d3827514e5da96b982cab7fe9504ff1017b587101aed93e4",
+    "equity": "a81e7b6c0b5b13dcbee4c4e23770e8c9c9fa1bb6d40c471ae601866ce0f9c62d",
+    "cycles": "d8315ea3a1f7d7b683b6f7b5159421fe19db91bd4858bb9accd267ddcdbeaa49",
+    "lines": "0a92caa4b509c086f6790170b02bf5b53e33a3b3ed7a65d81f947da688fd9246"
+  },
+  {
+    "symbol": "002415.SZ",
+    "file": "b7-high-window.json",
+    "capital": 157568,
+    "transactions": 14,
+    "fills": "895cc3c9dd21bffdb9cc89d1b4176aef382505e96d217a002a61aee7ea711fae",
+    "equity": "c08456afe70f4daf8b6aa3c45e9b929d534d229868cf55ca818364ff3974c39a",
+    "cycles": "5a4ca57973bdd9a8695446daa0a10393288f419d1843d6ea88e24ec62f9b7763",
+    "lines": "0fa2b81b2cb74602822ab9294313977a6e6da6a3975558a509ce715b9e25e959"
+  },
+  {
+    "symbol": "002415.SZ",
+    "file": "b7-high.json",
+    "capital": 100000,
+    "transactions": 15,
+    "fills": "ab977c78288ad56e2d83fef6173190d4f68313e9f955ad6e9401a75fca349bfd",
+    "equity": "fc5bbd3b8f632689f020152d1b391fbaeba08f672d9dd65fe2f581f08af19ac0",
+    "cycles": "6144cce50105abced22798caaf2f58bb5e4c0eb5529262eb4b44e3c1d699b318",
+    "lines": "f5db1880467ed6b5ea42f46fad43a1bcdc9f203a702b678b9253d41853c86445"
+  },
+  {
+    "symbol": "002415.SZ",
+    "file": "b7-high.json",
+    "capital": 157568,
+    "transactions": 15,
+    "fills": "fe6af976975fdff6b84fa74029f312d12b0966be249cbee238f4b4faf6e690a8",
+    "equity": "4ce0c325c4a92a74480aff8c68126beb6ebb92432056ed3fed488b088404d660",
+    "cycles": "d00b25ccbf58acb187ae11deb5eb62c32da37ed6615f9aea9a0a0309dc096804",
+    "lines": "da953008c9413c5fe49dfe19d522d4eaacbcd1e6e726765b915cfed4622ab693"
+  }
+]

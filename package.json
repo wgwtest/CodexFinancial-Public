@@ -9,6 +9,9 @@
     "check:deps": "node scripts/check-dependencies.mjs",
     "replay": "node scripts/replay.mjs",
     "market:sync": "node scripts/sync-market.mjs",
+    "verify:platform": "node scripts/verify-platform.mjs",
+    "validate:study": "node scripts/validate-study.mjs",
+    "market:audit": "node scripts/audit-market.mjs",
     "market:verify": "node scripts/verify-market.mjs"
   },
   "engines": {

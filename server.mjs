@@ -23,8 +23,8 @@ const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const ASSETS = [
   'app.mjs', 'styles.css', 'chart-first.css', 'favicon.svg',
   'api/client.mjs', 'state/app-store.mjs', 'state/format.mjs',
-  'views/shell.mjs', 'views/overview.mjs', 'views/ledger.mjs', 'views/methods.mjs', 'views/dialogs.mjs',
-  'views/schemes.mjs',
+  'views/replay-quality.mjs', 'views/shell.mjs', 'views/overview.mjs', 'views/ledger.mjs', 'views/methods.mjs', 'views/dialogs.mjs',
+  'views/schemes.mjs', 'views/forecast-scores.mjs', 'controllers/workspace.mjs', 'controllers/backtest.mjs',
   'charts/market-chart.mjs', 'charts/market-comparison.mjs', 'charts/trade-overlay.mjs', 'charts/order-prices.mjs',
 ];
 
@@ -47,7 +47,13 @@ export function createServer({
   const backtests = createBacktestRepository(openBacktestDirectory(backtestDir, marketDir, dataDir));
   const personal = createPersonalRepository(openPersonalStore(dataDir, marketDir));
   const strategyRepository = createStrategyRepository(strategyFile);
-  const strategy = validateStrategy(strategyRepository.read());
+  const selected = strategyRepository.list().find(item => item.file === strategyRepository.defaultName);
+  // 无可用默认插件时保留独立回放及其他策略。校验错误由方案目录逐条呈现。
+  let strategy = null;
+  if (selected?.config) {
+    try { strategy = validateStrategy(selected.config); }
+    catch (error) { console.warn('默认策略不可用', error.message); }
+  }
 
   return createApp({
     handleApi: createApiHandler({

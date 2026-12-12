@@ -1,3 +1,4 @@
+import { toBacktestInput } from './backtest-input.mjs';
 // 行情文件仓储：只负责缓存读写和替换，不负责策略判断。
 import fs from 'node:fs';
 import path from 'node:path';
@@ -45,6 +46,7 @@ export function createMarketRepository({ directory, catalog, synthetic }) {
     if (!market.candles('30m', payload.requestedFrom ?? market.firstDate, market.snapshotDate).rows.length) {
       throw new Error(instrument.symbol + ' 无与日线对齐的分钟数据');
     }
+    toBacktestInput(market);
     fs.mkdirSync(directory, { recursive: true });
     writeJsonAtomic(marketFile(instrument.symbol), payload);
     cache.delete(instrument.symbol);

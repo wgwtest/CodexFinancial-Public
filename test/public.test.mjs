@@ -51,7 +51,7 @@ test('公开数据支持页面、模型对比、K线和成交回放', async t =>
     assert.equal(candles.sector.rows.length, candles.rows.length);
   }
   const trades = await get('/api/strategy-trades');
-  assert.equal(trades.books.length, 2);
+  assert.equal(trades.books.length, 1);
   assert.ok(trades.books.every(book => book.trades.length > 0));
   const post = (route, body) => fetch(url + route, {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
@@ -73,9 +73,9 @@ test('公开数据支持页面、模型对比、K线和成交回放', async t =>
 });
 
 test('两个资金情景可重复运行，成交满足 T+1 与现金约束', () => {
-  for (const profileId of ['32', '64']) {
-    const a = runBacktest(input, { strategy: defaultStrategy, profileId });
-    const b = runBacktest(input, { strategy: defaultStrategy, profileId });
+  for (const capital of [78784, 157568]) {
+    const a = runBacktest(input, { strategy: defaultStrategy, capital });
+    const b = runBacktest(input, { strategy: defaultStrategy, capital });
     assert.deepEqual(a.summary, b.summary);
     assert.ok(a.trades.length > 0);
     assert.ok(a.summary.minCash >= 0);
@@ -85,22 +85,21 @@ test('两个资金情景可重复运行，成交满足 T+1 与现金约束', () 
   }
 });
 
-test('独立策略文件可修改首仓、资金情景和撮合设置', async t => {
+test('独立策略文件可修改首仓和撮合设置，本金由 CLI 注入', async t => {
   const dataDir = await mkdtemp(path.join(tmpdir(), 'tradelab-strategy-'));
   t.after(() => rm(dataDir, { recursive: true, force: true }));
   const file = path.join(dataDir, 'b7-v2.json');
-  const baseline = runBacktest(input, { strategy: defaultStrategy, profileId: '32' });
+  const baseline = runBacktest(input, { strategy: defaultStrategy, capital: 78784 });
   const variant = structuredClone(defaultStrategy);
   variant.version = '2';
   variant.execution.commissionMin = 7;
-  variant.profiles = { research: { capital: baseline.summary.capital,
-    rules: { betaWeights: [.13, .145, .19] } } };
+  variant.rules.betaWeights = [.13, .145, .19];
   await writeFile(file, JSON.stringify(variant));
 
   const cli = fileURLToPath(new URL('../scripts/replay.mjs', import.meta.url));
-  const output = execFileSync(process.execPath, [cli, '--config', file, '--demo'], { encoding: 'utf8' });
+  const output = execFileSync(process.execPath, [cli, '--config', file, '--demo', '--capital', '78784'], { encoding: 'utf8' });
   const report = JSON.parse(output);
-  assert.deepEqual(report.strategy, { id: 'B7-High', version: '2', profile: 'research', rules: 'ladder' });
+  assert.deepEqual(report.strategy, { id: 'B7-High', version: '2', rules: 'ladder' });
   assert.deepEqual(report.config.rules.betaWeights, [.13, .145, .19]);
   assert.equal(report.config.execution.commissionMin, 7);
   assert.equal(report.summary.capital, baseline.summary.capital);

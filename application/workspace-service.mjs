@@ -3,7 +3,7 @@
 import { experimentCatalog, experimentView } from './experiment-service.mjs';
 import { forecastContract, methods, readRecords, schedule, summary } from './forecast-domain.mjs';
 import { demoReplay } from './demo-service.mjs';
-import { replayPriceWindows } from './backtest-service.mjs';
+import { BACKTEST_REPLAY_DTO_SCHEMA, mapBacktestReplay } from './mappers/backtest-replay.mjs';
 import { validDate } from '../market/contracts/instrument-catalog.mjs';
 import { invalidInput, notFound } from './errors.mjs';
 
@@ -12,13 +12,14 @@ const DATASETS = ['replay', 'records'];
 
 /** 引导数据：当前证券、可用证券、策略回放清单与记录合同。 */
 export function bootstrapView({ market, markets, backtests, strategy }) {
-  const demos = market.synthetic
-    ? demoReplay(market, strategy).books.map(book => ({
-      id: book.id, strategy: strategy.id, version: strategy.version, profile: book.id,
-      from: market.firstDate, to: market.snapshotDate, source: demoReplay(market, strategy).source,
+  const replay = market.synthetic && strategy ? demoReplay(market, strategy) : null;
+  const demos = replay
+    ? replay.books.map(book => ({
+      id: book.id, strategy: strategy.id, version: strategy.version, metrics: { capital: book.capital }, demo: true,
+      from: market.firstDate, to: market.snapshotDate, source: replay.source,
     }))
     : [];
-  const strategyRuns = [...demos, ...backtests.list(market.symbol)];
+  const strategyRuns = [...backtests.list(market.symbol), ...demos];
   return {
     symbol: market.symbol, name: market.name, firstDate: market.firstDate, snapshotDate: market.snapshotDate,
     quote: market.quote, synthetic: market.synthetic, strategyReplay: strategyRuns.length > 0,
@@ -35,52 +36,99 @@ export function experimentList({ events, market }) {
 /** 单个试验视图。 */
 export function experimentDetail({ events, market, query }) {
   return experimentView(events, market, {
-    experiment: query.get('experiment') ?? 'five-hour',
-    method: query.get('method') ?? undefined,
-    from: query.get('from') ?? market.firstDate,
-    to: query.get('to') ?? market.snapshotDate,
-    matched: query.get('matched') !== '0',
+    experiment: query.experiment ?? 'five-hour',
+    method: query.method ?? undefined,
+    from: query.from ?? market.firstDate,
+    to: query.to ?? market.snapshotDate,
+    matched: query.matched !== '0',
   });
 }
 
 /** 预测台账：按数据集、日期与方法筛选。 */
 export function forecastRows({ events, market, query }) {
-  const dataset = query.get('dataset') ?? 'replay';
+  const dataset = query.dataset ?? 'replay';
   if (!DATASETS.includes(dataset)) throw invalidInput('未知数据集');
   let rows = dataset === 'records' ? readRecords(events) : experimentView([], market).rows;
-  const date = query.get('date'), method = query.get('method');
+  const date = query.date, method = query.method;
   if (date) rows = rows.filter(row => row.origin.startsWith(date));
   if (method) rows = rows.filter(row => row.method === method);
   return { rows, summary: summary(rows) };
 }
 
 /** 成交回放：合成行情返回预置回放，否则读取已保存结果。 */
-export function strategyReplay({ market, backtests, strategy, run, sourceDigest }) {
-  if (market.synthetic) {
-    const demo = demoReplay(market, strategy);
-    if (!run || demo.books.some(book => book.id === run)) return demo;
-  }
-  const stored = run ? backtests.get(run, market.symbol) : null;
+export function strategyReplay({ symbol, backtests, run }) {
+  const stored = run ? backtests.get(run, symbol) : null;
   if (!stored) throw notFound('该证券未加载此策略回放。');
   const comparisons = stored.meta.comparisonKey
-    ? backtests.list(market.symbol).filter(other => other.id !== run && other.comparisonKey === stored.meta.comparisonKey)
+    ? backtests.list(symbol).filter(other => other.id !== run && other.comparisonKey === stored.meta.comparisonKey)
     : [];
-  return { ...stored.meta, books: [stored.book], comparisons, priceWindows: replayPriceWindows(stored, market, sourceDigest) };
+  return {
+    schema: BACKTEST_REPLAY_DTO_SCHEMA, ...stored.meta,
+    books: [mapBacktestReplay(run, stored.facts)], comparisons,
+    priceWindows: stored.facts.priceWindows, events: stored.facts.events, config: stored.config,
+    provenance: stored.provenance,
+  };
 }
 
 /** K线：指定回放时读取其行情快照，否则读取当前行情快照。 */
-export function candleFrame({ market, backtests, strategy, query }) {
-  const frame = query.get('timeframe') ?? '1h';
-  const until = query.get('until') ?? market.snapshotDate;
-  const from = query.get('from');
-  if (!TIMEFRAMES.includes(frame) || !validDate(until) || (from && (!validDate(from) || from > until))) {
+export function candleFrame({ market, symbol, backtests, query }) {
+  const frame = query.timeframe ?? '1h';
+  const until = query.until ?? market?.snapshotDate;
+  const from = query.from;
+  if (!TIMEFRAMES.includes(frame) || (until && !validDate(until)) || (from && (!validDate(from) || (until && from > until)))) {
     throw invalidInput('无效K线周期或日期');
   }
-  const run = query.get('run');
-  if (run && !(market.synthetic && demoReplay(market, strategy).books.some(book => book.id === run))) {
-    const snapshot = backtests.candles(run, market.symbol, frame);
+  const run = query.run;
+  if (run && run !== 'demo') {
+    const snapshot = backtests.candles(run, symbol, frame);
     if (!snapshot) throw notFound('该策略的行情快照不可用。');
     return snapshot;
   }
   return market.candles(frame, from, until);
+}
+
+// 查询用例按需读取仓储，已冻结的回放不要求当前行情或策略仍可用。
+export function readWorkspace({ markets, backtests, personal, strategy, symbol, query, view }) {
+  const run = query.run;
+  if (run && run !== 'demo') {
+    if (view === 'replay') return strategyReplay({ symbol, backtests, run });
+    if (view === 'candles') return candleFrame({ symbol, backtests, query });
+  }
+  if (view === 'bootstrap' && markets.available && !markets.available(symbol)) {
+    const runs = backtests.list(symbol);
+    const selected = run ? runs.find(row => row.id === run) : runs[0];
+    if (selected) {
+      const chart = backtests.candles(selected.id, symbol, '1d');
+      if (!chart) throw notFound('回测行情快照校验失败');
+      const latest = chart.rows.at(-1);
+      const previous = chart.rows.at(-2)?.close;
+      const instruments = markets.list();
+      const name = instruments.find(item => item.symbol === symbol)?.name ?? symbol;
+      return {
+        symbol, name, firstDate: selected.from, snapshotDate: selected.to,
+        quote: { price: latest.close, change: previous ? (latest.close / previous - 1) * 100 : null,
+          asOf: latest.time, source: selected.source, live: false },
+        synthetic: false, strategyReplay: true, strategyRuns: runs, instruments,
+        archiveOnly: true, timezone: 'Asia/Shanghai', methods, contract: forecastContract, schedule,
+      };
+    }
+  }
+  const market = requireMarket(markets, symbol);
+  switch (view) {
+    case 'bootstrap': return bootstrapView({ market, markets, backtests, strategy });
+    case 'replay':
+      if (!strategy || !market.synthetic) throw notFound('请指定回放编号');
+      return demoReplay(market, strategy);
+    case 'candles': return candleFrame({ market, symbol, backtests, query });
+    case 'forecasts': return forecastRows({ market, events: personal.eventsFor(symbol), query });
+    case 'experiments': return experimentList({ market, events: personal.eventsFor(symbol) });
+    case 'experiment': return experimentDetail({ market, events: personal.eventsFor(symbol), query });
+    default: throw notFound('未知查询');
+  }
+}
+
+export function requireMarket(markets, symbol) {
+  const market = markets.get(symbol);
+  if (!market) throw notFound('此证券尚无本机行情缓存。请先运行 npm run market:sync。');
+  return market;
 }

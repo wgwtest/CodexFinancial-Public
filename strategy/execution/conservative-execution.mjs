@@ -41,13 +41,13 @@ function feeModel(config, date) {
 function canTrade(bar, day, config, side, qty, runtime) {
   if (day.noTrade || bar.v <= 0 || bar.h <= bar.l || qty > bar.v * config.betaMaxParticipation) return false;
   if (side === 'sell' && runtime?.skipSellDates?.has(day.date)) return false;
-  return !day.reference || (side === 'buy' ? bar.o < cents(day.reference * 1.1) : bar.o > cents(day.reference * .9));
+  return (side === 'buy' ? bar.o < day.policy.upper : bar.o > day.policy.lower);
 }
 
 function fillLimit(bars, day, config, side, limit, qty, resting, runtime) {
-  const lower = cents(day.reference * .9);
-  const upper = cents(day.reference * 1.1);
-  if (limit < lower - 1e-8 && side === 'buy') return null;
+  const lower = day.policy.lower;
+  const upper = day.policy.upper;
+  if ((limit < lower - 1e-8 && side === 'buy') || limit > upper + 1e-8) return null;
   const executableLimit = side === 'sell' ? Math.max(lower, limit) : limit;
   for (let index = 0; index < bars.length; index++) {
     const bar = bars[index];
@@ -83,7 +83,7 @@ function marketSale(bars, day, config, qty, runtime) {
 /** 价格笼子检查：限价是否落在当日可申报范围内。 */
 function accepts(intent, market, config) {
   if (!config.betaPriceCage || market.day.date < '2023-04-10') return true;
-  const limit = intent.side === 'sell' ? Math.max(cents(market.day.reference * .9), intent.limit) : intent.limit;
+  const limit = intent.side === 'sell' ? Math.max(market.day.policy.lower, intent.limit) : intent.limit;
   const benchmark = market.bars[0].o;
   const bid = cents(benchmark - (config.betaCageSpread ?? .01));
   const ask = cents(benchmark + (config.betaCageSpread ?? .01));
@@ -96,8 +96,9 @@ function accepts(intent, market, config) {
 function tryFill(intent, market, config) {
   const found = intent.type === 'market'
     ? marketSale(market.bars, market.day, config, intent.qty, market.runtime)
-    : fillLimit(market.bars, market.day, config, intent.side, intent.limit, intent.qty, !!intent.resting, market.runtime);
-  return found ? createFill({ intent, ...found }) : null;
+    : fillLimit(market.bars, market.day, config, intent.side, intent.limit, intent.qty, !config.betaOpenOnly && !!intent.resting, market.runtime);
+  if (!found || found.price < market.day.policy.lower || found.price > market.day.policy.upper) return null;
+  return createFill({ intent, ...found });
 }
 
 function describe() {

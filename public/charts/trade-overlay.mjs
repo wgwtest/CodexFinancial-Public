@@ -170,7 +170,7 @@ export function mountTradeOverlay({ chart, candles, state, actions, bars, stamp,
       row.className = 'trade-comparison-row';
       const timing = other.timing?.delay === undefined ? '' : ` · 下单时点 +${other.timing.delay}`;
       row.textContent = `${other.strategy} v${other.version} · ${capitalLabel(other.metrics.capital)} · 扣费收益 ` +
-        `${signed(100 * other.metrics.net / other.metrics.capital)}% · 最大回撤 ` +
+        `${signed(other.metrics.liquidationReturnPct)}% · 最大回撤 ` +
         `${money.format(other.metrics.maxDDPct)}% · 最高投入 ${money.format(other.metrics.maxDeployed)} 元${timing}`;
       return row;
     }));
@@ -213,11 +213,16 @@ export function mountTradeOverlay({ chart, candles, state, actions, bars, stamp,
     ];
     const limit = orderLimit?.(trade);
     if (limit != null) fields.splice(2, 0, `对应限价 ${money.format(limit)} 元`);
-    else if (orderLimit && ['trail_exit', 'loss_exit', 'time_exit', 'account_loss_exit'].includes(trade.reason)) {
+    else if (orderLimit && trade.orderType === 'market') {
       fields.splice(2, 0, '市价退出');
     }
     if (trade.kind === 'sell') {
-      if (exitLabels[trade.reason]) fields.push(exitLabels[trade.reason]);
+      const fill = replay.events?.find(e => e.type === 'filled' && e.orderId === trade.orderId);
+      if (fill?.consumedLots?.length) {
+        fields.push('卖前可卖 ' + fill.sellableBefore + ' 股');
+        kind.title = '卖出批次 ' + fill.consumedLots.map(lot => lot.date + ' × ' + lot.qty + ' 股').join('，');
+      }
+      if (trade.reason) fields.push(exitLabels[trade.reason] ?? trade.reason);
       fields.push(`扣费净盈亏 ${signed(trade.net)} 元`);
     }
     detail.replaceChildren(kind, ...fields.map(text => {

@@ -27,6 +27,7 @@ const ROOT = new URL('../', import.meta.url);
 test('VER-03 账本在买入、分红、拆股、部分卖出与清仓后保持不变量', () => {
   const ledger = createPortfolioLedger(100000);
   assert.deepEqual(ledger.snapshot(), {
+    sellableShares: 0, lockedShares: 0,
     capital: 100000, cash: 100000, shares: 0, cost: 0, realized: 0, fees: 0, priceSum: 0,
     lastBuy: null, lastBuyDate: null, lastBuyDay: -Infinity, lastExitDay: -Infinity,
     accountPeak: 100000, accountGateLevel: 100000, cycle: null,
@@ -100,7 +101,7 @@ test('VER-04 撮合适配器只返回成交或拒绝，不修改账本', () => {
     slip: .01, penetration: .01, commissionMin: 5, commissionRate: .0003,
     roundFees: true, strictFill: true, betaPriceCage: false, fixedExitFill: true,
   };
-  const day = { date: '2026-01-05', reference: 10, noTrade: false };
+  const day = { date: '2026-01-05', reference: 10, policy: { lower: 9, upper: 11 }, noTrade: false };
   const bars = [{ stamp: '2026-01-05 10:00:00', o: 10, h: 10.2, l: 9.9, c: 10.1, v: 1000000 }];
   const market = { bars, day };
 
@@ -161,7 +162,7 @@ test('VER-07 目录配置新增证券时，同步、HTTP 与回测核心都无�
   const strategy = validateStrategy(
     createStrategyRepository(new URL('./strategy/config/b7-high.json', ROOT)).read());
   const input = resolveBacktestInput(market);
-  const backtest = runBacktest(input, { strategy, profileId: '32', from: input.days[15].date });
+  const backtest = runBacktest(input, { strategy, capital: 78784, from: input.days[15].date });
   assert.equal(backtest.summary.capital, 78784);
   assert.ok(backtest.trades.length > 0);
 

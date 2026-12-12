@@ -1,7 +1,7 @@
 // 前端状态 Store：页面状态、请求结果与 DTO 缓存的唯一所有者。
 // 视图和图表只读取状态并调用 action，不直接修改共享对象。
 const PAGE_SIZE = 50;
-const DEFAULT_CAPITAL = 100000;
+import { DEFAULT_CAPITAL } from '../../contracts/run-request.mjs';
 
 /**
  * @param {object} initial 初始状态
@@ -27,11 +27,12 @@ export function createAppStore(initial) {
       const active = state.schemes?.strategies?.find(strategy => strategy.active);
       const isActive = run => run.strategy === active?.id && run.version === active?.version;
       const defaultRuns = boot.strategyRuns.filter(run => run.metrics?.capital === DEFAULT_CAPITAL);
-      const defaultRun = defaultRuns.find(isActive) ?? defaultRuns[0];
-      const selected = boot.strategyRuns.find(run => run.id === state.strategyView) ?? defaultRun;
+      const defaultRun = boot.archiveOnly ? boot.strategyRuns[0] : defaultRuns.find(isActive) ?? defaultRuns[0];
+      const selected = state.strategyView ? boot.strategyRuns.find(run => run.id === state.strategyView) : defaultRun;
       const strategyView = selected?.id ?? null;
       patch({
         boot, catalog,
+        missingRun: !!state.strategyView && !selected,
         strategyView,
         timeframe: !state.boot && strategyView ? '1d' : state.timeframe,
         backtestCapital: !state.boot && Number.isFinite(selected?.metrics?.capital)
@@ -52,9 +53,9 @@ export function createAppStore(initial) {
     },
 
     /** 写入预测分析结果与对应 K 线。 */
-    applyAnalysis(analysis, candles) {
+    applyAnalysis(analysis, candles, catalog) {
       patch({
-        analysis, candles,
+        analysis, candles, catalog, tradeReplay: null,
         allRows: analysis.rows, rows: analysis.rows,
         dataset: state.experiment === 'journal' ? 'journal' : state.experiment === 'records' ? 'records' : 'replay',
         date: state.rangeTo,
@@ -75,11 +76,11 @@ export function createAppStore(initial) {
       const run = state.boot.strategyRuns.find(item => item.id === id);
       if (!run) return;
       const scheme = state.schemes?.strategies?.find(item => item.id === run.strategy && item.version === run.version);
-      const capital = run.metrics?.capital ?? scheme?.profiles?.find(profile => profile.id === run.profile)?.capital;
+      const capital = run.metrics?.capital;
       patch({
         page: 'overview', strategyView: id,
         timeframe: !state.strategyView && id ? '1d' : state.timeframe,
-        focusTradeTime: null,
+        focusTradeTime: null, backtestDirty: false, missingRun: false,
         backtestCapital: Number.isFinite(capital) ? String(capital) : state.backtestCapital,
         backtestStrategyFile: scheme?.file ?? null,
         backtestFrom: run.from,
@@ -125,7 +126,7 @@ export function createAppStore(initial) {
     },
 
     /** 需要整页重绘的图表视图变化。 */
-    setChartView(changes) { patch(changes); },
+    setChartView(changes) { patch(changes, { reload: 'showForecast' in changes }); },
 
     /** 只影响已挂载图表的开关，不触发重绘。 */
     setChartState(changes) { patch(changes, { silent: true }); },

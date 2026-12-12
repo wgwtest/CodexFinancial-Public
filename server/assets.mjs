@@ -20,6 +20,8 @@ const TYPES = {
 export function createAssetHandler({ publicDirectory, vendorFile, files }) {
   const routes = new Map([['/', 'index.html'], ...files.map(file => ['/' + file, file])]);
 
+  routes.set('/contracts/run-request.mjs', '../contracts/run-request.mjs');
+
   return function handleAsset(req, res, pathname) {
     if (req.method !== 'GET') return false;
     if (pathname === '/vendor/charts.mjs') {

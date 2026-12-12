@@ -4,13 +4,13 @@ import path from 'node:path';
 import { digest, isDigest } from '../shared/digest.mjs';
 import { writeJsonAtomic } from '../shared/atomic-write.mjs';
 
-export const BACKTEST_RESULT_SCHEMA = 'BacktestResult/v2';
+export const BACKTEST_RESULT_SCHEMA = 'BacktestResult/v3';
 
 function readJson(file) {
   try {
     return JSON.parse(fs.readFileSync(file, 'utf8'));
   } catch (error) {
-    if (error.code === 'ENOENT') return null;
+    if (error.code === 'ENOENT' || error instanceof SyntaxError) return null;
     throw error;
   }
 }
@@ -20,13 +20,19 @@ function readJson(file) {
  * @param {string} directory 回测结果目录
  */
 export function createBacktestRepository(directory) {
-  const runs = path.join(directory, 'runs');
-  const snapshots = path.join(directory, 'snapshots');
+  const runs = path.join(directory, 'v3', 'runs');
+  const snapshots = path.join(directory, 'v3', 'snapshots');
 
   function get(id, symbol) {
     if (!isDigest(id)) return null;
     const result = readJson(path.join(runs, id + '.json'));
-    return result?.meta?.symbol === symbol ? result : null;
+    if (!result || result.schema !== BACKTEST_RESULT_SCHEMA || result.meta?.id !== id ||
+        result.meta.symbol !== symbol || !Array.isArray(result.facts?.priceWindows) ||
+        !Array.isArray(result.sessions)) return null;
+    const { checksum, ...body } = result;
+    if (checksum !== digest(body) || digest(result.sessions) !== result.provenance?.digest ||
+        digest(result.facts) !== result.meta.factsHash) return null;
+    return result;
   }
 
   function list(symbol) {
@@ -42,7 +48,9 @@ export function createBacktestRepository(directory) {
   function candles(id, symbol, frame) {
     const stored = get(id, symbol);
     if (!stored || !isDigest(stored.meta.snapshot)) return null;
-    return readJson(path.join(snapshots, stored.meta.snapshot + '.json'))?.[frame] ?? null;
+    const frames = readJson(path.join(snapshots, stored.meta.snapshot + '.json'));
+    if (!frames || digest(frames) !== stored.meta.snapshot) return null;
+    return frames[frame] ?? null;
   }
 
   function has(id) {
@@ -57,8 +65,12 @@ export function createBacktestRepository(directory) {
   function save({ id, meta, result, snapshot, frames }) {
     fs.mkdirSync(runs, { recursive: true });
     fs.mkdirSync(snapshots, { recursive: true });
-    if (!hasSnapshot(snapshot)) writeJsonAtomic(path.join(snapshots, snapshot + '.json'), frames);
-    writeJsonAtomic(path.join(runs, id + '.json'), { schema: BACKTEST_RESULT_SCHEMA, meta, ...result });
+    if (id !== meta.id || snapshot !== meta.snapshot || digest(frames) !== snapshot) throw new Error('快照与运行标识不匹配');
+    const file = path.join(snapshots, snapshot + '.json');
+    if (!hasSnapshot(snapshot)) writeJsonAtomic(file, frames);
+    else if (digest(readJson(file)) !== snapshot) throw new Error('快照损坏，拒绝覆盖');
+    const body = { schema: BACKTEST_RESULT_SCHEMA, meta, ...result };
+    writeJsonAtomic(path.join(runs, id + '.json'), { ...body, checksum: digest(body) });
     return meta;
   }
 

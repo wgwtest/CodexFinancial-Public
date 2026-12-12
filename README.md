@@ -2,6 +2,8 @@
 
 TradeLab 是一个本地运行的**短期交易策略工具**，用于查看历史行情、比较交易方法、回测策略、复盘买卖点，以及记录和评价短期交易预测。太极股份（002368.SZ）、海康威视（002415.SZ）和上证指数是内置示例标的，不代表工具专注于某一只股票。
 
+[平台工程一期说明与验收](docs/02_设计说明/TradeLab-平台工程一期.md) · [平台二期与数据核对](docs/02_设计说明/TradeLab-平台工程二期.md) · [历史研究代码归档](research/archive/15ca1b0/README.md)
+
 ## 代码、行情、个人记录
 
 | 内容 | 位置 |
@@ -51,7 +53,7 @@ npm run replay -- path/to/days.json --capital 200000 2026-01-05 2026-12-08
 
 当前缓存提供日线及 30 分钟撮合数据。回测入口从已完成交易日计算 ATR，并核对除权参考价；遇到缺失分钟线、未同步的公司行为或预热不足时会停止并标明原因。自备输入可加五分钟数据，结果会注明实际撮合粒度。
 
-使用 `--save` 将结果和该次的行情快照存到本机。切换到相应证券并刷新，可在「成交回放」选择任一版本，查看买卖点、扣费后收益、最大回撤与最高投入金额。页面仅在数据、区间、资金和撮合设置一致时标出同口径对照。
+使用 `--save` 将结果和该次的行情快照存到本机。切换到相应证券并刷新，可在「方案」选择任一版本，查看买卖点、扣费后收益、最大回撤与最高投入金额。页面仅在数据、区间、资金和撮合设置一致时标出同口径对照。
 
 ### 调参和版本对比
 
@@ -64,14 +66,14 @@ npm run replay -- path/to/days.json --capital 200000 2026-01-05 2026-12-08
 - `risk`：风险预算、退出方式、冷却与账户风控。
 - `execution`：撮合延迟、滑点、最低佣金和历史税费口径。对比策略时保持这些设置一致。
 
-模拟本金由每次回测独立传入。改动本金会按同一套仓位规则计算可成交手数。旧 `profiles` 输入和 `32`、`64` 命令行档位保留用于复现历史回测。
+模拟本金由每次回测独立传入。改动本金会按同一套仓位规则计算可成交手数。接口拒绝旧资金档位和策略内本金。请单独检出原版本用于复现历史回测。
 
 ```sh
 npm run replay -- --config ./b7-v2.json --symbol 002368.SZ --capital 100000 2026-01-05 2026-12-09 --save
 npm run replay -- --config ./b7-v2.json path/to/days.json --capital 200000 2026-01-05 2026-12-08
 ```
 
-结果带策略 ID、版本、资金情景、实际生效参数和数据指纹。规则集合只产生交易意图，撮合适配器只产生成交，账本唯一拥有现金、持仓与成本事实。新规则实现 `StrategyRuleSet/v1` 合同后，在 [strategy/rules/registry.mjs](strategy/rules/registry.mjs) 注册即可复用撮合与结果展示，无需修改引擎。
+结果带策略 ID、版本、人民币本金、实际生效参数和数据指纹。规则集合只产生交易意图，撮合适配器只产生成交，账本唯一拥有现金、持仓与成本事实。新规则实现 `StrategyRuleSet/v2` 合同后，在 [strategy/rules/registry.mjs](strategy/rules/registry.mjs) 注册即可复用撮合与结果展示，无需修改引擎。
 
 ### 目录结构
 
@@ -85,7 +87,7 @@ npm run replay -- --config ./b7-v2.json path/to/days.json --capital 200000 2026-
 | `application/` | 应用服务与 DTO 映射，不访问文件系统 |
 | `storage/` | 行情、回测结果、个人记录与策略文件的持久化 |
 | `server/` | HTTP 路由、请求校验与静态资源适配器 |
-| `public/api`、`public/state`、`public/views`、`public/charts` | 前端 API 客户端、状态、视图与图表 |
+| `public/api`、`public/state`、`public/controllers`、`public/views`、`public/charts` | 前端 API 客户端、状态、视图与图表 |
 
 证券清单在 [market/config/instruments.json](market/config/instruments.json)，新增证券只需增加目录项。运行 `npm run check:deps` 可校验依赖方向。
 
