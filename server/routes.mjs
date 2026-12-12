@@ -54,7 +54,7 @@ export function createApiHandler({ markets, backtests, personal, strategy, strat
     if (!market) {
       throw new ApplicationError(404, '此证券尚无本机行情缓存。请先运行 npm run market:sync。');
     }
-    const context = { market, markets, backtests, strategy };
+    const context = { market, markets, backtests, strategy, sourceDigest };
     const events = () => personal.eventsFor(symbol);
     const query = url.searchParams;
 

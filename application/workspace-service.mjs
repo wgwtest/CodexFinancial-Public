@@ -3,6 +3,7 @@
 import { experimentCatalog, experimentView } from './experiment-service.mjs';
 import { forecastContract, methods, readRecords, schedule, summary } from './forecast-domain.mjs';
 import { demoReplay } from './demo-service.mjs';
+import { replayPriceWindows } from './backtest-service.mjs';
 import { validDate } from '../market/contracts/instrument-catalog.mjs';
 import { invalidInput, notFound } from './errors.mjs';
 
@@ -54,7 +55,7 @@ export function forecastRows({ events, market, query }) {
 }
 
 /** 成交回放：合成行情返回预置回放，否则读取已保存结果。 */
-export function strategyReplay({ market, backtests, strategy, run }) {
+export function strategyReplay({ market, backtests, strategy, run, sourceDigest }) {
   if (market.synthetic) {
     const demo = demoReplay(market, strategy);
     if (!run || demo.books.some(book => book.id === run)) return demo;
@@ -64,7 +65,7 @@ export function strategyReplay({ market, backtests, strategy, run }) {
   const comparisons = stored.meta.comparisonKey
     ? backtests.list(market.symbol).filter(other => other.id !== run && other.comparisonKey === stored.meta.comparisonKey)
     : [];
-  return { ...stored.meta, books: [stored.book], comparisons };
+  return { ...stored.meta, books: [stored.book], comparisons, priceWindows: replayPriceWindows(stored, market, sourceDigest) };
 }
 
 /** K线：指定回放时读取其行情快照，否则读取当前行情快照。 */

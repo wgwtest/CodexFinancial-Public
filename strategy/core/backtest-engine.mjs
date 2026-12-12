@@ -29,7 +29,7 @@ export function runBacktest(input, { config, ruleSet, execution, capital, start 
   const schedule = ruleSet.schedule(config);
   const priority = ruleSet.executionPriority(config);
   const ledger = createPortfolioLedger(capital);
-  const trades = [], daily = [], marks = [], orders = [], blocks = [];
+  const trades = [], daily = [], marks = [], orders = [], blocks = [], priceWindows = [];
   const block = (stamp, reason, detail = {}) => { if (trace) blocks.push({ stamp, reason, ...detail }); };
 
   for (let i = start; i <= end; i++) {
@@ -66,6 +66,7 @@ export function runBacktest(input, { config, ruleSet, execution, capital, start 
       let sold = false;
       let armTarget = null;
       let exitReason = null;
+      const prices = trace ? { time: bar.stamp } : null;
       const preplanned = priority === 'buy_windows' ? ruleSet.planEntry(context(false)) : null;
       const reservedBuyWindow = priority === 'buy_windows' &&
         (pending || preplanned?.order.qty > 0 && !preplanned.miss);
@@ -91,6 +92,7 @@ export function runBacktest(input, { config, ruleSet, execution, capital, start 
             else block(stamp, 'risk_order_unfilled', { riskReason: intent.reason, qty: beforeExit.shares });
           } else if (cageOK && intent?.type === 'limit') {
             quantity = intent.qty;
+            if (prices) prices.sell = limit;
             fill = execution.tryFill(assertOrderIntent({ side: 'sell', type: 'limit', qty: quantity, limit }),
               marketForExecution, execConfig);
             if (fill) reason = intent.reason;
@@ -138,6 +140,7 @@ export function runBacktest(input, { config, ruleSet, execution, capital, start 
 
       if (pending) {
         const resting = !execConfig.betaOpenOnly && !!(rules.betaRestBars || rules.betaRestIntrabar);
+        if (prices) prices[pending.step > 0 ? 'add' : 'buy'] = pending.limit;
         const fill = execution.tryFill(assertOrderIntent({ side: 'buy', type: 'limit', qty: pending.qty,
           limit: pending.limit, resting }), marketForExecution, execConfig);
         if (fill) {
@@ -164,6 +167,8 @@ export function runBacktest(input, { config, ruleSet, execution, capital, start 
       }
 
       const beforeArm = ledger.snapshot();
+      if (prices && armTarget !== null && beforeArm.lastBuyDay < i) prices.arm = armTarget;
+      if (prices && Object.keys(prices).length > 1) priceWindows.push(prices);
       if (armTarget !== null && beforeArm.lastBuyDay < i && bar.c >= armTarget) {
         ruleSet.onArm({ dayIndex: i, price: bar.c, atr }, context(reservedBuyWindow));
         pending = null;
@@ -231,5 +236,5 @@ export function runBacktest(input, { config, ruleSet, execution, capital, start 
   };
   assert(Math.abs(summary.net - facts.realized - summary.unrealized) < 1e-6);
   assert(trades.every(trade => trade.side !== 'sell' || endDate(trade.stamp) > trade.lastBuyDate));
-  return { config, summary, trades, cycles: facts.cycles, marks, daily, blocks, orders, accountStoppedAt: null };
+  return { config, summary, trades, cycles: facts.cycles, marks, daily, blocks, orders, priceWindows, accountStoppedAt: null };
 }

@@ -13,7 +13,7 @@ const exitLabels = {
 const money = new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const signed = value => (value > 0 ? '+' : '') + money.format(value);
 
-export function tradeReadoutMarkup() {
+export function tradeReadoutMarkup(priceControls = '') {
   return `<div class="strategy-overview" hidden>
    <span id="trade-summary" role="status" hidden></span>
    <div id="trade-comparison" class="trade-comparison" hidden></div>
@@ -25,6 +25,7 @@ export function tradeReadoutMarkup() {
      <button type="button" id="trade-next" aria-label="下一笔成交">›</button>
    </div>
    <div class="trade-values" id="trade-detail" aria-live="polite"></div>
+   ${priceControls ? `<div class="order-controls">${priceControls}</div>` : ''}
    <button type="button" id="trade-focus" class="chart-reset">定位成交</button>
  </div>`;
 }
@@ -146,7 +147,7 @@ function attachTradeBadges(chart, series, trades, priceValue) {
  * @param {(t: string) => number} options.stamp 时间戳转换
  * @param {(v: number) => number} options.priceValue 价格刻度转换
  */
-export function mountTradeOverlay({ chart, candles, state, actions, bars, stamp, priceValue }) {
+export function mountTradeOverlay({ chart, candles, state, actions, bars, stamp, priceValue, orderLimit }) {
   const replay = state.tradeReplay;
   const book = replay?.books.find(row => row.id === state.strategyView);
   const summary = document.querySelector('#trade-summary');
@@ -210,6 +211,11 @@ export function mountTradeOverlay({ chart, candles, state, actions, bars, stamp,
       `${trade.time.slice(0, 16)} 窗口截止`, `${money.format(trade.price)} 元 × ${trade.shares} 股`,
       `成交后 ${trade.holdings} 股`,
     ];
+    const limit = orderLimit?.(trade);
+    if (limit != null) fields.splice(2, 0, `对应限价 ${money.format(limit)} 元`);
+    else if (orderLimit && ['trail_exit', 'loss_exit', 'time_exit', 'account_loss_exit'].includes(trade.reason)) {
+      fields.splice(2, 0, '市价退出');
+    }
     if (trade.kind === 'sell') {
       if (exitLabels[trade.reason]) fields.push(exitLabels[trade.reason]);
       fields.push(`扣费净盈亏 ${signed(trade.net)} 元`);

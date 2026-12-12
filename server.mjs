@@ -25,7 +25,7 @@ const ASSETS = [
   'api/client.mjs', 'state/app-store.mjs', 'state/format.mjs',
   'views/shell.mjs', 'views/overview.mjs', 'views/ledger.mjs', 'views/methods.mjs', 'views/dialogs.mjs',
   'views/schemes.mjs',
-  'charts/market-chart.mjs', 'charts/market-comparison.mjs', 'charts/trade-overlay.mjs',
+  'charts/market-chart.mjs', 'charts/market-comparison.mjs', 'charts/trade-overlay.mjs', 'charts/order-prices.mjs',
 ];
 
 /**

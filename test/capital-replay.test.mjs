@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -56,7 +56,18 @@ test('按人民币运行并保存回测，换本金时保留同一套策略和�
   for (const key of ['rules', 'risk', 'execution']) assert.deepEqual(small.config[key], large.config[key]);
   assert.equal(small.config.rules.betaWeights[0], .115);
   assert.equal((await (await launch(command)).json()).id, a.id);
-  assert.equal((await fetch(base + '/api/strategy-trades?symbol=DEMO&run=' + a.id)).status, 200);
+  const replayUrl = base + '/api/strategy-trades?symbol=DEMO&run=' + a.id;
+  const replay = await (await fetch(replayUrl)).json();
+  assert.deepEqual(replay.priceWindows, small.priceWindows);
+  assert.ok(replay.priceWindows.some(window => window.buy > 0));
+  assert.ok(replay.priceWindows.some(window => window.arm > 0 || window.sell > 0));
+  const { priceWindows, ...legacy } = small;
+  const runFile = path.join(backtestDir, 'runs', a.id + '.json');
+  await writeFile(runFile, JSON.stringify(legacy));
+  assert.deepEqual((await (await fetch(replayUrl)).json()).priceWindows, priceWindows);
+  legacy.provenance.digest = 'different-input';
+  await writeFile(runFile, JSON.stringify(legacy));
+  assert.equal((await (await fetch(replayUrl)).json()).priceWindows, null);
   assert.equal((await fetch(base + '/api/candles?symbol=DEMO&timeframe=1d&run=' + a.id)).status, 200);
   assert.equal((await launch({ ...command, capital: -1 })).status, 400);
   assert.equal((await launch({ ...command, capital: 10000.001 })).status, 400);

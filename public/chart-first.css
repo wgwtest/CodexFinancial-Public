@@ -33,6 +33,14 @@
 .trade-navigation button:disabled{opacity:.4}
 .trade-values{flex:1;min-width:0;font-variant-numeric:tabular-nums}
 .trade-readout #trade-focus{color:#1e476f;font-size:11px}
+.order-controls,.order-keys,.order-toggle,.order-key{display:inline-flex;align-items:center;flex-wrap:wrap;gap:5px}
+.order-controls,.order-keys{gap:6px 12px}
+.order-toggle{font-weight:600;color:#243e57;cursor:pointer}
+.order-toggle input{accent-color:#1e476f;margin:0}
+.order-key i{width:14px;border-top:2px solid currentColor}
+.order-key.order-arm i{border-top-style:dashed}
+.order-buy{color:#155aba}.order-add{color:#137c60}.order-sell{color:#b5410c}.order-arm{color:#7053a0}
+.order-trace-note{font-size:11px;color:#586a7f}
 .trade-replay-view [hidden]{display:none!important}
 .strategy-empty{display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap;padding:10px 12px;font-size:12px;border-bottom:1px solid #e0e5db}
 .appbar.has-backtest{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:12px;min-height:64px;height:auto;padding-block:8px}

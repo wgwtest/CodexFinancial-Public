@@ -3,6 +3,7 @@
 import { createChart, CandlestickSeries, HistogramSeries, LineSeries, LineStyle, CrosshairMode } from '/vendor/charts.mjs';
 import { comparisonWindow } from './market-comparison.mjs';
 import { mountTradeOverlay, tradeReadoutMarkup } from './trade-overlay.mjs';
+import { mountOrderPrices, orderPriceControls } from './order-prices.mjs';
 import { esc } from '../state/format.mjs';
 
 let chart = null, observer = null;
@@ -58,7 +59,7 @@ export function chartMarkup(state) {
   return `<div class="market-toolbar"><div class="timeframes" role="group" aria-label="K线周期">${timeframes}</div><div class="indicator-options"><label><input type="checkbox" id="toggle-relative" ${relative ? 'checked' : ''}>百分比对比（切换刻度）</label>${indexChoice}<label><input type="checkbox" id="toggle-benchmark" ${state.showBenchmark !== false ? 'checked' : ''}>${relative ? marketName : '对照指数'}</label>${sectorToggle}<label title="历史价格均线，不是预测"><input type="checkbox" id="toggle-ma" ${state.showMA ? 'checked' : ''}>均线</label><label ${replay ? 'hidden' : ''} title="日线不叠加小时预测"><input type="checkbox" id="toggle-forecast" ${state.showForecast ? 'checked' : ''} ${daily ? 'disabled' : ''}>预测对照</label><button class="chart-reset" id="reset-chart">重置视野</button></div></div>
  ${replay ? '' : `<div class="explicit-legend" aria-label="图表说明"><span><i class="candle-key"></i><b>${esc(state.boot.name)} K线 · ${relative ? '涨跌幅 %' : '右轴 / 元'}</b></span><span class="benchmark-legend"><i class="${!relative && state.indexChoice !== 'market' ? 'sector-key' : 'benchmark-key'}"></i><b>${relative ? '示例大盘' : indexName + ' · 左轴 / 点'}</b></span>${relative ? '<span class="sector-legend"><i class="sector-key"></i><b>示例板块</b></span>' : ''}<span id="relationship-summary"></span>${showForecastControls ? '<span><i class="forecast-key"></i><b>预测价</b></span><span><i class="actual-line-key"></i><b>实际终点</b></span>' : ''}</div>`}
  <div class="comparison-panel" ${showForecastControls ? '' : 'hidden'}><div class="comparison-head"><button id="compare-prev" aria-label="上一条预测">‹</button><span id="compare-position"></span><button id="compare-next" aria-label="下一条预测">›</button></div><div id="compare-values" class="compare-values">${comparisonValues(focus)}</div><button id="compare-details" class="compact-details" ${focus ? '' : 'disabled'}>单笔详情</button></div>
- ${replay ? tradeReadoutMarkup() : ''}
+ ${replay ? tradeReadoutMarkup(orderPriceControls(state)) : ''}
  <div class="chart-latest-price" aria-label="最新行情价格">${latestLabel} <strong>${price(replay ? replayClose?.close : state.boot?.quote?.price)}</strong> 元 <small>${esc(replay ? replayClose?.time : state.boot?.quote?.asOf ?? '')} 北京时间 · ${replay ? esc(state.tradeReplay.source) : esc(state.boot.quote.source)}</small></div><div class="ohlc-strip" id="ohlc-values">正在读取K线…</div><div id="market-chart" class="candle-chart" role="img" aria-label="${esc(state.boot.name)} ${state.timeframe}蜡烛图，右轴为股价元；对照指数使用左轴点数${replay ? '；标记显示模拟买入、补仓和卖出' : showForecastControls ? '；橙色虚线为预测，蓝色圆点为实际终点' : ''}"></div><div class="market-chart-bottom"><span id="candle-provenance">K线 · 北京时间 · 不复权</span><a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">TradingView Lightweight Charts™</a></div>`;
 }
 
@@ -198,8 +199,14 @@ export function mountChart({ state, actions, onForecastDetail }) {
 
     }
   }
+  let currentBar = bars.at(-1);
+  const orderPrices = state.strategyView ? mountOrderPrices({
+    chart, candles, windows: state.tradeReplay?.priceWindows, bars, timeframe: state.timeframe,
+    stamp, priceValue: value, actions, onToggle: () => readout(currentBar),
+  }) : null;
   const readout = r => {
-    document.querySelector('#ohlc-values').innerHTML = `<span class="candle-time">${esc(fullTime(r.time))}</span><span>原价/元 · 开 <b>${price(r.open)}</b></span><span>高 <b>${price(r.high)}</b></span><span>低 <b>${price(r.low)}</b></span><span>收 <b class="${r.close >= r.open ? 'candle-up' : 'candle-down'}">${price(r.close)}</b></span><span>量 <b>${volume(r.volume)}</b></span><span class="benchmark-readout">上证 <b>${price(benchmarkByTime.get(r.time))}</b> 点</span><span class="sector-readout">软件 <b>${price(sectorByTime.get(r.time))}</b> 点</span>`;
+    currentBar = r;
+    document.querySelector('#ohlc-values').innerHTML = `<span class="candle-time">${esc(fullTime(r.time))}</span><span>原价/元 · 开 <b>${price(r.open)}</b></span><span>高 <b>${price(r.high)}</b></span><span>低 <b>${price(r.low)}</b></span><span>收 <b class="${r.close >= r.open ? 'candle-up' : 'candle-down'}">${price(r.close)}</b></span><span>量 <b>${volume(r.volume)}</b></span><span class="benchmark-readout">上证 <b>${price(benchmarkByTime.get(r.time))}</b> 点</span><span class="sector-readout">软件 <b>${price(sectorByTime.get(r.time))}</b> 点</span>${orderPrices?.readout?.(r.time) ?? ''}`;
   };
   readout(bars.at(-1));
   chart.subscribeCrosshairMove(p => {
@@ -209,7 +216,8 @@ export function mountChart({ state, actions, onForecastDetail }) {
     } else readout(bars.at(-1));
   });
   // 隐藏的预测序列会引入额外时间点，因此按时间戳而不是数组下标定位，视野始终停在所选日期。
-  if (state.strategyView) mountTradeOverlay({ chart, candles, state, actions, bars, stamp, priceValue: value });
+  if (state.strategyView) mountTradeOverlay({ chart, candles, state, actions, bars, stamp, priceValue: value,
+    orderLimit: orderPrices?.atFill });
   const reset = () => chart.timeScale().fitContent();
   reset();
   document.querySelector('#reset-chart').onclick = reset;

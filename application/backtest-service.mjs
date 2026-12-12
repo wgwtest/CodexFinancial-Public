@@ -1,6 +1,7 @@
 // 回测应用服务：编排输入转换、引擎执行、报告装配与结果保存。
 // 不访问文件系统、不依赖 HTTP，也不导入仓储实现；配置、源码指纹与仓储都由组合根注入。
 import { runStrategyBacktest, validateStrategy } from '../strategy/backtest.mjs';
+import { runBacktest as runEngine } from '../strategy/core/backtest-engine.mjs';
 import { ruleSets } from '../strategy/rules/registry.mjs';
 import { conservativeExecution } from '../strategy/execution/conservative-execution.mjs';
 import { toBacktestInput, validateBacktestDays } from '../market/adapters/backtest-input.mjs';
@@ -16,6 +17,38 @@ export const ENGINE_FILES = [
   'strategy/execution/conservative-execution.mjs',
   'shared/pricing.mjs',
 ];
+// 添加限价记录前的引擎指纹。仅对原始输入、规则和成交完全一致的旧回放补算。
+const ENGINE_BEFORE_PRICE_WINDOWS = '30709131cc7b51f53262926e165a32338eeae948c3871966c8d089e248c08bd3';
+
+export function replayPriceWindows(stored, market, sourceDigest) {
+  if (stored.priceWindows) return stored.priceWindows;
+  if (!sourceDigest || !stored.provenance || !stored.config) return null;
+  const { provenance, meta } = stored;
+  const engineHash = sourceDigest(ENGINE_FILES);
+  if (provenance.engineHash !== engineHash && provenance.engineHash !== ENGINE_BEFORE_PRICE_WINDOWS) return null;
+  const entry = Object.values(ruleSets).find(item =>
+    sourceDigest(item.files.map(file => 'strategy/' + file)) === provenance.rulesHash);
+  if (!entry) return null;
+  let days;
+  try {
+    ({ days } = resolveBacktestInput(market));
+  } catch {
+    return null;
+  }
+  // 行情仅追加新交易日时也可复原。用原回放的完整输入指纹验证预热历史和每根 K 线。
+  if (digest(days) !== provenance.digest) {
+    days = days.filter(day => day.date <= meta.to);
+    if (digest(days) !== provenance.digest) return null;
+  }
+  const start = days.findIndex(day => day.date === meta.from);
+  const end = days.findIndex(day => day.date === meta.to);
+  if (start < 0 || end < start) return null;
+  const result = runEngine(days, {
+    config: stored.config, capital: stored.book.capital, start, end,
+    ruleSet: entry.ruleSet, execution: conservativeExecution,
+  });
+  return digest(mapBacktestReplay(meta.id, result)) === digest(stored.book) ? result.priceWindows : null;
+}
 
 /** 把行情快照转换为回测输入。 */
 export function resolveBacktestInput(market) {
@@ -132,6 +165,7 @@ export function saveBacktestResult(repository, { report, backtest, market }) {
   };
   return repository.save({
     id, meta, snapshot, frames,
-    result: { provenance: input, config: report.config, summary, book: mapBacktestReplay(id, backtest) },
+    result: { provenance: input, config: report.config, summary, book: mapBacktestReplay(id, backtest),
+      priceWindows: backtest.priceWindows },
   });
 }
