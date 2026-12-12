@@ -1,11 +1,10 @@
 // 窗口归一化分析：搜索空间里不同 betaSlots + delay 会映射到同一个「实际下单窗口」，
 // 结果完全相同。这里按实际窗口归一化去重，找出真正起作用的是哪几个窗口，
 // 并做逐组合严格检验（每个证券×情景在 2025 与 2026 都不得变差、回撤不得恶化）。
-import { baseStrategy, variant, evaluate, SYMBOLS, PROFILES } from './harness.mjs';
+import { baseStrategy, variant, evaluate, SYMBOLS, CAPITALS } from './harness.mjs';
 import fs from 'node:fs';
 
 const BAR_LABELS = ['09:30', '10:00', '10:30', '11:00', '13:00', '13:30', '14:00', '14:30'];
-const capitalOf = p => (p === '64' ? 157568 : 78784);
 const WINDOWS = {
   y2025: { from: '2025-01-02', to: '2025-12-31' },
   y2026: { from: '2026-01-05', to: '2026-12-09' },
@@ -21,16 +20,16 @@ const minimal = effective => ({ slots: effective.map(s => s - Math.min(...effect
 function cells(strategy, window) {
   const rows = [];
   for (const symbol of SYMBOLS) {
-    for (const profileId of PROFILES) {
-      const r = evaluate(strategy, symbol, profileId, window);
-      rows.push({ symbol, profileId, net: r.net, maxDDPct: r.maxDDPct, trades: r.trades });
+    for (const capital of CAPITALS) {
+      const r = evaluate(strategy, symbol, capital, window);
+      rows.push({ symbol, capital, net: r.net, maxDDPct: r.maxDDPct, trades: r.trades });
     }
   }
   return rows;
 }
 
 function agg(rows) {
-  const capital = rows.reduce((s, r) => s + capitalOf(r.profileId), 0);
+  const capital = rows.reduce((s, r) => s + r.capital, 0);
   const net = rows.reduce((s, r) => s + r.net, 0);
   return {
     net, returnPct: net / capital * 100,

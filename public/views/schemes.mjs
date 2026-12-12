@@ -5,14 +5,14 @@ import { capitalLabel, esc } from '../state/format.mjs';
 const money = new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const signed = value => (value > 0 ? '+' : '') + money.format(value);
 
-function runRow(run, profiles) {
+function runRow(run) {
   const timing = run.timing?.delay === undefined ? '' : ` · 下单时点 +${run.timing.delay}`;
   const scope = `${esc(run.from)} — ${esc(run.to)}${timing}`;
   const m = run.metrics;
   const result = m
     ? `扣费收益 ${signed(100 * m.net / m.capital)}% · 最大回撤 ${money.format(m.maxDDPct)}% · 最高投入 ${money.format(m.maxDeployed)} 元`
     : '预置回放';
-  const capital = m?.capital ?? profiles.find(profile => profile.id === run.profile)?.capital;
+  const capital = m?.capital ?? run.capital;
   return `<li><button type="button" class="scheme-run" data-run="${esc(run.id)}" title="在走势页打开此回放"><b>${capitalLabel(capital)}</b><span class="scheme-run-scope">${scope}</span><span class="scheme-run-result">${result}</span></button></li>`;
 }
 
@@ -25,7 +25,7 @@ function schemeCard(scheme, runs) {
     : scheme.file;
   const error = scheme.valid ? '' : `<p class="scheme-error">${esc(scheme.error)}</p>`;
   const replay = runs.length
-    ? `<div class="scheme-runs"><span class="scheme-runs-label">当前证券已保存回放 ${runs.length} 个</span><ul>${runs.map(run => runRow(run, scheme.profiles)).join('')}</ul></div>`
+    ? `<div class="scheme-runs"><span class="scheme-runs-label">当前证券已保存回放 ${runs.length} 个</span><ul>${runs.map(run => runRow(run)).join('')}</ul></div>`
     : '<p class="scheme-empty">当前证券没有该方案的已保存回放。</p>';
   return `<section class="panel scheme-card"><div class="scheme-top"><span class="scheme-file">${esc(scheme.file)}</span>${badge}</div><h2>${esc(scheme.id ?? scheme.file)}</h2><span class="model-version">${esc(meta)}</span>${error}${replay}</section>`;
 }

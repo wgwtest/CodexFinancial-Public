@@ -1,10 +1,9 @@
 // 新窗口下的维度重估 + 回撤修复。
 // 窗口改为 slots[0,1] delay 2 后，其它维度的最优值可能翻转（能力普查是配旧窗口做的）。
 // 重点：窗口方案收益大幅提升但回撤在 2025 全面恶化，这里专门找能修掉回撤的维度。
-import { baseStrategy, variant, evaluate, SYMBOLS, PROFILES } from './harness.mjs';
+import { baseStrategy, variant, evaluate, SYMBOLS, CAPITALS } from './harness.mjs';
 import fs from 'node:fs';
 
-const capitalOf = p => (p === '64' ? 157568 : 78784);
 const WINDOWS = {
   y2025: { from: '2025-01-02', to: '2025-12-31' },
   y2026: { from: '2026-01-05', to: '2026-12-09' },
@@ -14,11 +13,11 @@ const WIN = { rules: { betaSlots: [0, 1] }, execution: { delay: 2 } };
 
 function agg(strategy, window) {
   const rows = [];
-  for (const symbol of SYMBOLS) for (const profileId of PROFILES) {
-    const r = evaluate(strategy, symbol, profileId, window);
-    rows.push({ symbol, profileId, net: r.net, maxDDPct: r.maxDDPct, trades: r.trades, maxDeployedPct: r.maxDeployedPct });
+  for (const symbol of SYMBOLS) for (const capital of CAPITALS) {
+    const r = evaluate(strategy, symbol, capital, window);
+    rows.push({ symbol, capital, net: r.net, maxDDPct: r.maxDDPct, trades: r.trades, maxDeployedPct: r.maxDeployedPct });
   }
-  const capital = rows.reduce((s, r) => s + capitalOf(r.profileId), 0);
+  const capital = rows.reduce((s, r) => s + r.capital, 0);
   const net = rows.reduce((s, r) => s + r.net, 0);
   return {
     rows, net, returnPct: net / capital * 100,

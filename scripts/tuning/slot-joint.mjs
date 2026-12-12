@@ -1,10 +1,9 @@
 // 窗口 × 挂单有效期联合搜索：窗口位置决定挂单时点，betaRestBars 决定挂单存活多久，
 // 两者直接耦合。基线 restBars=4 是按旧窗口 [1,4] 调的，窗口换成 [2,3] 后需要重新确认。
 // 同时纳入与窗口耦合的入场深度、波动率定仓上限等维度。
-import { baseStrategy, variant, evaluate, SYMBOLS, PROFILES } from './harness.mjs';
+import { baseStrategy, variant, evaluate, SYMBOLS, CAPITALS } from './harness.mjs';
 import fs from 'node:fs';
 
-const capitalOf = p => (p === '64' ? 157568 : 78784);
 const WINDOWS = {
   y2025: { from: '2025-01-02', to: '2025-12-31' },
   y2026: { from: '2026-01-05', to: '2026-12-09' },
@@ -13,14 +12,14 @@ const WINDOWS = {
 
 function cells(strategy, window) {
   const rows = [];
-  for (const symbol of SYMBOLS) for (const profileId of PROFILES) {
-    const r = evaluate(strategy, symbol, profileId, window);
+  for (const symbol of SYMBOLS) for (const capital of CAPITALS) {
+    const r = evaluate(strategy, symbol, capital, window);
     rows.push({ net: r.net, maxDDPct: r.maxDDPct, trades: r.trades });
   }
   return rows;
 }
 function agg(rows) {
-  const capital = rows.reduce((s, r) => s + capitalOf(r.profileId), 0);
+  const capital = rows.reduce((s, r) => s + r.capital, 0);
   const net = rows.reduce((s, r) => s + r.net, 0);
   return { net, returnPct: net / capital * 100, worstDDPct: Math.max(...rows.map(r => r.maxDDPct)), trades: rows.reduce((s, r) => s + r.trades, 0), minNet: Math.min(...rows.map(r => r.net)) };
 }

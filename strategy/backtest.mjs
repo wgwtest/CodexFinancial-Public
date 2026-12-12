@@ -3,7 +3,6 @@
 import { runBacktest } from './core/backtest-engine.mjs';
 import { conservativeExecution } from './execution/conservative-execution.mjs';
 import { ruleSets } from './rules/registry.mjs';
-import { legacyReplayPresets } from './legacy-replay-presets.mjs';
 import { resolveStrategyConfig, validateStrategyConfig } from '../contracts/strategy-config.mjs';
 
 /** 组合根使用的注册表：规则集合与撮合参数合同。 */
@@ -16,15 +15,9 @@ export function validateStrategy(strategy) {
   return validateStrategyConfig(strategy, registry);
 }
 
-function replayPreset(strategy, profileId) {
-  const presets = legacyReplayPresets(strategy);
-  if (!Object.hasOwn(presets, profileId)) throw new Error('未找到历史资金档 ' + profileId);
-  return presets[profileId];
-}
-
-/** 把校验后的策略文件解析为引擎配置。指定历史档位时合并其规则覆盖。 */
-export function buildEngineConfig(strategy, profileId) {
-  const resolved = resolveStrategyConfig(strategy, profileId === undefined ? undefined : replayPreset(strategy, profileId));
+/** 把校验后的策略文件解析为引擎配置。策略文件不含本金，本金由运行端传入。 */
+export function buildEngineConfig(strategy) {
+  const resolved = resolveStrategyConfig(strategy);
   const entry = ruleSets[strategy.ruleSet];
   return {
     rules: { ...entry.defaults.rules, ...resolved.rules },
@@ -33,18 +26,15 @@ export function buildEngineConfig(strategy, profileId) {
   };
 }
 
-/** 执行一次回测，返回引擎结果。 */
-export function runStrategyBacktest(input, { strategy, capital, profileId, start, end, trace = true, runtime }) {
+/** 执行一次回测，返回引擎结果。本金必须由调用方显式传入。 */
+export function runStrategyBacktest(input, { strategy, capital, start, end, trace = true, runtime }) {
   validateStrategy(strategy);
-  const legacy = capital === undefined && profileId !== undefined;
-  const initialCapital = legacy ? replayPreset(strategy, profileId).capital : capital;
-  if (!Number.isFinite(initialCapital) || initialCapital <= 0) throw new Error('回测需要大于零的模拟本金');
-  const config = buildEngineConfig(strategy, legacy ? profileId : undefined);
+  if (!Number.isFinite(capital) || capital <= 0) throw new Error('回测需要大于零的模拟本金');
   return runBacktest(input, {
-    config,
+    config: buildEngineConfig(strategy),
     ruleSet: ruleSets[strategy.ruleSet].ruleSet,
     execution: conservativeExecution,
-    capital: initialCapital,
+    capital,
     start,
     end,
     trace,

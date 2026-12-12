@@ -1,12 +1,11 @@
 // 跨年复核：缓存扩大到 2024-11 之后，确认 2026 区间结果未变，
 // 并给出「两年合并」与「2026 独立」两个口径下三套策略文件的对比。
-import { baseStrategy, evaluate, SYMBOLS, PROFILES } from './harness.mjs';
+import { baseStrategy, evaluate, SYMBOLS, CAPITALS } from './harness.mjs';
 import { createStrategyRepository } from '../../storage/strategy-repository.mjs';
 import { validateStrategy } from '../../strategy/backtest.mjs';
 import fs from 'node:fs';
 
 const pct = v => (v >= 0 ? '+' : '') + v.toFixed(2) + '%';
-const capitalOf = profileId => (profileId === '64' ? 157568 : 78784);
 const load = name => validateStrategy(
   createStrategyRepository(new URL('../../strategy/config/' + name + '.json', import.meta.url)).read());
 
@@ -21,11 +20,11 @@ const WINDOWS = {
 function summarize(strategy, window) {
   const rows = [];
   for (const symbol of SYMBOLS) {
-    for (const profileId of PROFILES) {
-      rows.push({ symbol, profileId, ...evaluate(strategy, symbol, profileId, window) });
+    for (const capital of CAPITALS) {
+      rows.push({ symbol, capital, ...evaluate(strategy, symbol, capital, window) });
     }
   }
-  const capital = rows.reduce((sum, r) => sum + capitalOf(r.profileId), 0);
+  const capital = rows.reduce((sum, r) => sum + r.capital, 0);
   const net = rows.reduce((sum, r) => sum + r.net, 0);
   return {
     rows, net, returnPct: net / capital * 100,
@@ -46,7 +45,7 @@ for (const [key, window] of Object.entries(WINDOWS)) {
     out[key][name] = {
       net: s.net, returnPct: s.returnPct, worstDDPct: s.worstDDPct,
       minReturnPct: s.minReturnPct, trades: s.trades, profitable: s.profitable,
-      rows: s.rows.map(r => ({ symbol: r.symbol, profileId: r.profileId, net: r.net, returnPct: r.returnPct, maxDDPct: r.maxDDPct, trades: r.trades })),
+      rows: s.rows.map(r => ({ symbol: r.symbol, capital: r.capital, net: r.net, returnPct: r.returnPct, maxDDPct: r.maxDDPct, trades: r.trades })),
     };
     const delta = s.net - base.net;
     console.log(`  ${name.padEnd(6)} 收益 ${pct(s.returnPct).padStart(8)}  净额 ${s.net.toFixed(0).padStart(7)}  ` +
@@ -60,7 +59,7 @@ console.log('=== 2026 区间逐组合（复核是否与调优报告一致）==='
 for (const [name] of Object.entries(STRATEGIES)) {
   console.log(name);
   for (const r of out.y2026[name].rows) {
-    console.log(`  ${r.symbol} p${r.profileId}: 净额 ${r.net.toFixed(2)}  回撤 ${r.maxDDPct.toFixed(2)}%  成交 ${r.trades}`);
+    console.log(`  ${r.symbol} p${r.capital}: 净额 ${r.net.toFixed(2)}  回撤 ${r.maxDDPct.toFixed(2)}%  成交 ${r.trades}`);
   }
 }
 
@@ -74,7 +73,7 @@ for (const name of ['候选A', '候选B']) {
     const dd = cand[i].maxDDPct - base[i].maxDDPct;
     if (d < -1e-6) worse++;
     if (dd > 1e-6) ddWorse++;
-    console.log(`  ${name} ${cand[i].symbol} p${cand[i].profileId}: ${base[i].net.toFixed(0)} -> ${cand[i].net.toFixed(0)} ` +
+    console.log(`  ${name} ${cand[i].symbol} p${cand[i].capital}: ${base[i].net.toFixed(0)} -> ${cand[i].net.toFixed(0)} ` +
       `(${d >= 0 ? '+' : ''}${d.toFixed(0)}) ${d >= -1e-6 ? 'ok' : '变差'} | 回撤 ${base[i].maxDDPct.toFixed(2)}% -> ${cand[i].maxDDPct.toFixed(2)}%`);
   }
   console.log(`  ${name}: 收益变差 ${worse}/4，回撤恶化 ${ddWorse}/4`);

@@ -2,10 +2,9 @@
 // 8 根 30 分钟 K 线对应 8 个下单窗口序号，betaSlots 声明信号窗口，
 // 实际下单窗口 = slot + execution.delay。全空间 = 255 个非空子集 × 8 种延迟。
 // 同时用「2025 与 2026 都改善」作为硬门槛，避免再次只在一个年份上占优。
-import { baseStrategy, variant, evaluate, SYMBOLS, PROFILES } from './harness.mjs';
+import { baseStrategy, variant, evaluate, SYMBOLS, CAPITALS } from './harness.mjs';
 import fs from 'node:fs';
 
-const capitalOf = p => (p === '64' ? 157568 : 78784);
 const WINDOWS = {
   y2025: { from: '2025-01-02', to: '2025-12-31' },
   y2026: { from: '2026-01-05', to: '2026-12-09' },
@@ -15,12 +14,12 @@ const WINDOWS = {
 function run(strategy, window) {
   const rows = [];
   for (const symbol of SYMBOLS) {
-    for (const profileId of PROFILES) {
-      const r = evaluate(strategy, symbol, profileId, window);
-      rows.push({ symbol, profileId, net: r.net, maxDDPct: r.maxDDPct, trades: r.trades });
+    for (const capital of CAPITALS) {
+      const r = evaluate(strategy, symbol, capital, window);
+      rows.push({ symbol, capital, net: r.net, maxDDPct: r.maxDDPct, trades: r.trades });
     }
   }
-  const capital = rows.reduce((s, r) => s + capitalOf(r.profileId), 0);
+  const capital = rows.reduce((s, r) => s + r.capital, 0);
   const net = rows.reduce((s, r) => s + r.net, 0);
   return {
     rows, net, returnPct: net / capital * 100,
@@ -104,10 +103,10 @@ if (strict.length) {
   console.log('=== 最优解逐组合明细（两年合并）===');
   const strategy = variant({ rules: { betaSlots: top.slots }, execution: { delay: top.delay } });
   for (const symbol of SYMBOLS) {
-    for (const profileId of PROFILES) {
-      const b = evaluate(baseStrategy, symbol, profileId, WINDOWS.both);
-      const c = evaluate(strategy, symbol, profileId, WINDOWS.both);
-      console.log(`  ${symbol} p${profileId}: ${b.net.toFixed(0)} -> ${c.net.toFixed(0)} ` +
+    for (const capital of CAPITALS) {
+      const b = evaluate(baseStrategy, symbol, capital, WINDOWS.both);
+      const c = evaluate(strategy, symbol, capital, WINDOWS.both);
+      console.log(`  ${symbol} p${capital}: ${b.net.toFixed(0)} -> ${c.net.toFixed(0)} ` +
         `(${(c.net - b.net >= 0 ? '+' : '') + (c.net - b.net).toFixed(0)}) | ` +
         `回撤 ${b.maxDDPct.toFixed(2)}% -> ${c.maxDDPct.toFixed(2)}% | 成交 ${b.trades} -> ${c.trades}`);
     }

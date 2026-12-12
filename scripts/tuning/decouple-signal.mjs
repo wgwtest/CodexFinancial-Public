@@ -3,7 +3,7 @@
 // 决定「信号观察用前几根 K 线」：slot=0 → 用参考价，slot=k → 用第 k-1 根 K 线收盘。
 // 因此同一个实际窗口 [2,3] 有多种 (slots, delay) 表达，信号观察长度不同。
 // 这里固定实际窗口不变，只改信号观察长度，看收益来自哪一侧。
-import { baseStrategy, variant, evaluate, SYMBOLS, PROFILES } from './harness.mjs';
+import { baseStrategy, variant, evaluate, SYMBOLS, CAPITALS } from './harness.mjs';
 import { readInstrumentCatalog } from '../../market/adapters/file-instrument-catalog.mjs';
 import { createMarketRepository } from '../../market/adapters/file-market-repository.mjs';
 import { toBacktestInput } from '../../market/adapters/backtest-input.mjs';
@@ -12,7 +12,6 @@ import { marketDirectory } from '../../storage/paths.mjs';
 import fs from 'node:fs';
 
 const BAR = ['09:30', '10:00', '10:30', '11:00', '13:00', '13:30', '14:00', '14:30'];
-const capitalOf = p => (p === '64' ? 157568 : 78784);
 const WINDOWS = {
   y2025: { from: '2025-01-02', to: '2025-12-31' },
   y2026: { from: '2026-01-05', to: '2026-12-09' },
@@ -21,11 +20,11 @@ const WINDOWS = {
 
 function agg(strategy, window) {
   const rows = [];
-  for (const symbol of SYMBOLS) for (const profileId of PROFILES) {
-    const r = evaluate(strategy, symbol, profileId, window);
-    rows.push({ symbol, profileId, net: r.net, maxDDPct: r.maxDDPct, trades: r.trades });
+  for (const symbol of SYMBOLS) for (const capital of CAPITALS) {
+    const r = evaluate(strategy, symbol, capital, window);
+    rows.push({ symbol, capital, net: r.net, maxDDPct: r.maxDDPct, trades: r.trades });
   }
-  const capital = rows.reduce((s, r) => s + capitalOf(r.profileId), 0);
+  const capital = rows.reduce((s, r) => s + r.capital, 0);
   const net = rows.reduce((s, r) => s + r.net, 0);
   return {
     rows, net, returnPct: net / capital * 100,
@@ -133,8 +132,8 @@ for (const [name, strategy] of CONFIGS) {
   let n = 0, sumBelow = 0, sumHold = 0, expired = 0, planned = 0;
   for (const symbol of SYMBOLS) {
     const input = inputFor(symbol);
-    for (const profileId of PROFILES) {
-      const result = runBacktest(input, { strategy, profileId, from: WINDOWS.both.from, to: WINDOWS.both.to });
+    for (const capital of CAPITALS) {
+      const result = runBacktest(input, { strategy, capital, from: WINDOWS.both.from, to: WINDOWS.both.to });
       for (const t of result.trades) {
         if (t.side !== 'buy') continue;
         n++;

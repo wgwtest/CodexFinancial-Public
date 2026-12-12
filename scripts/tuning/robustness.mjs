@@ -1,6 +1,6 @@
 // 稳健性检验：对候选解做参数邻域扰动、逐标的、逐情景与更细区间切分的检验，
 // 确认改进不是由个别参数值或个别区间偶然造成。
-import { baseStrategy, variant, assess, score, objective, SYMBOLS, PROFILES } from './harness.mjs';
+import { baseStrategy, variant, assess, score, objective, SYMBOLS, CAPITALS } from './harness.mjs';
 import fs from 'node:fs';
 
 const pct = v => v.toFixed(2) + '%';
@@ -36,7 +36,7 @@ const bRows = assess(baseStrategy, ['full']);
 const cRows = assess(cand, ['full']);
 for (let i = 0; i < bRows.length; i++) {
   const b = bRows[i], c = cRows[i];
-  console.log(`  ${b.symbol} 情景${b.profileId}: 基线 ${pct(b.returnPct)} 回撤${pct(b.maxDDPct)} 成交${b.trades} → 候选 ${pct(c.returnPct)} 回撤${pct(c.maxDDPct)} 成交${c.trades}`);
+  console.log(`  ${b.symbol} 情景${b.capital}: 基线 ${pct(b.returnPct)} 回撤${pct(b.maxDDPct)} 成交${b.trades} → 候选 ${pct(c.returnPct)} 回撤${pct(c.maxDDPct)} 成交${c.trades}`);
 }
 console.log();
 
@@ -94,11 +94,11 @@ for (const [name, from, to] of QUARTERS) {
   const window = { from, to };
   let bNet = 0, cNet = 0, capital = 0, bWorst = 0, cWorst = 0;
   for (const symbol of SYMBOLS) {
-    for (const profileId of PROFILES) {
-      const b = evaluate(baseStrategy, symbol, profileId, window);
-      const c = evaluate(cand, symbol, profileId, window);
+    for (const amount of CAPITALS) {
+      const b = evaluate(baseStrategy, symbol, amount, window);
+      const c = evaluate(cand, symbol, amount, window);
       bNet += b.net; cNet += c.net;
-      capital += profileId === '64' ? 157568 : 78784;
+      capital += amount;
       bWorst = Math.max(bWorst, b.maxDDPct); cWorst = Math.max(cWorst, c.maxDDPct);
     }
   }

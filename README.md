@@ -64,14 +64,14 @@ npm run replay -- path/to/days.json --capital 200000 2026-01-05 2026-12-08
 - `risk`：风险预算、退出方式、冷却与账户风控。
 - `execution`：撮合延迟、滑点、最低佣金和历史税费口径。对比策略时保持这些设置一致。
 
-模拟本金由每次回测独立传入。改动本金会按同一套仓位规则计算可成交手数。旧 `profiles` 输入和 `32`、`64` 命令行档位保留用于复现历史回测。
+模拟本金由每次回测独立传入，策略文件不携带本金，也不存在预设资金档。改动本金会按同一套仓位规则计算可成交手数。命令行必须显式给出 `--capital`，缺省会报错。
 
 ```sh
 npm run replay -- --config ./b7-v2.json --symbol 002368.SZ --capital 100000 2026-01-05 2026-12-09 --save
 npm run replay -- --config ./b7-v2.json path/to/days.json --capital 200000 2026-01-05 2026-12-08
 ```
 
-结果带策略 ID、版本、资金情景、实际生效参数和数据指纹。规则集合只产生交易意图，撮合适配器只产生成交，账本唯一拥有现金、持仓与成本事实。新规则实现 `StrategyRuleSet/v1` 合同后，在 [strategy/rules/registry.mjs](strategy/rules/registry.mjs) 注册即可复用撮合与结果展示，无需修改引擎。
+结果带策略 ID、版本、模拟本金、实际生效参数和数据指纹。规则集合只产生交易意图，撮合适配器只产生成交，账本唯一拥有现金、持仓与成本事实。新规则实现 `StrategyRuleSet/v1` 合同后，在 [strategy/rules/registry.mjs](strategy/rules/registry.mjs) 注册即可复用撮合与结果展示，无需修改引擎。
 
 ### 目录结构
 

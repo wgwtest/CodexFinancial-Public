@@ -56,8 +56,8 @@ export function resolveBacktestInput(market) {
   return toBacktestInput(market);
 }
 
-/** 在已转换的交易日上运行回测并返回引擎结果。 */
-export function runBacktest(input, { strategy, capital, profileId, from, to }) {
+/** 在已转换的交易日上运行回测并返回引擎结果。本金由调用方显式传入。 */
+export function runBacktest(input, { strategy, capital, from, to }) {
   validateStrategy(strategy);
   const days = input.days;
   validateBacktestDays(days);
@@ -67,17 +67,18 @@ export function runBacktest(input, { strategy, capital, profileId, from, to }) {
   if (days.slice(start, end + 1).some(day => !(day.atrBefore > 0))) {
     throw new Error('回测区间缺少已完成交易日的 ATR 预热数据');
   }
-  return runStrategyBacktest(days, { strategy, capital, profileId, start, end });
+  return runStrategyBacktest(days, { strategy, capital, start, end });
 }
 
 /**
  * 运行回测并装配可持久化的报告。
  * @param {object} input BacktestInput/v1
  * @param {object} options
+ * @param {number} options.capital 模拟本金
  * @param {(files: string[]) => string} options.sourceDigest 源码指纹端口
  */
-export function runBacktestReport(input, { strategy, capital, profileId, from, to, source, symbol, sourceDigest }) {
-  const backtest = runBacktest(input, { strategy, capital, profileId, from, to });
+export function runBacktestReport(input, { strategy, capital, from, to, source, symbol, sourceDigest }) {
+  const backtest = runBacktest(input, { strategy, capital, from, to });
   const { config, summary, trades } = backtest;
   const bars = input.days.filter(day => day.date >= summary.from && day.date <= summary.to).flatMap(day => day.b);
   const fine = config.execution.fineExecution ? bars.filter(bar => bar.fine?.length).length : 0;
@@ -89,9 +90,7 @@ export function runBacktestReport(input, { strategy, capital, profileId, from, t
     backtest,
     report: {
       source,
-      strategy: { id: strategy.id, version: strategy.version,
-        profile: capital === undefined ? profileId : capital % 10000 === 0 ? `${capital / 10000}万元` : `${capital}元`,
-        rules: strategy.ruleSet },
+      strategy: { id: strategy.id, version: strategy.version, capital: summary.capital, rules: strategy.ruleSet },
       input: {
         symbol, digest: digest(input.days), engineHash: sourceDigest(ENGINE_FILES),
         rulesHash: sourceDigest(ruleSets[strategy.ruleSet].files.map(file => 'strategy/' + file)),
@@ -150,7 +149,7 @@ export function saveBacktestResult(repository, { report, backtest, market }) {
   const caliber = Object.fromEntries(Object.entries(report.execution).filter(([key]) => !timingKeys.has(key)));
   const timing = Object.fromEntries(Object.entries(report.execution).filter(([key]) => timingKeys.has(key)));
   const meta = {
-    id, strategy: strategy.id, version: strategy.version, profile: strategy.profile, symbol: market.symbol,
+    id, strategy: strategy.id, version: strategy.version, capital: summary.capital, symbol: market.symbol,
     from: summary.from, to: summary.to, source: market.quote.source + ' · ' + input.executionResolution,
     snapshot, timing,
     comparisonKey: digest({

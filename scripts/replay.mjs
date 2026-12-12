@@ -12,13 +12,12 @@ import { createBacktestRepository } from '../storage/backtest-repository.mjs';
 import { createSourceDigest } from '../storage/source-digest.mjs';
 import { createStrategyRepository } from '../storage/strategy-repository.mjs';
 import { validateStrategy } from '../strategy/backtest.mjs';
-import { legacyReplayPresets } from '../strategy/legacy-replay-presets.mjs';
 import {
   backtestDirectory, marketDirectory, openBacktestDirectory, personalDirectory,
 } from '../storage/paths.mjs';
 
 const ROOT = new URL('../', import.meta.url);
-const USAGE = '用法: npm run replay -- [--config 策略文件.json] <数据.json|--demo|--symbol 股票代码> [--capital 本金元] [起始日期] [结束日期] [--save]';
+const USAGE = '用法: npm run replay -- [--config 策略文件.json] <数据.json|--demo|--symbol 股票代码> --capital 本金元 [起始日期] [结束日期] [--save]';
 
 function main() {
   const { values, positionals } = parseArgs({
@@ -28,20 +27,20 @@ function main() {
   });
 
   const namedMarket = values.demo ? 'DEMO' : values.symbol;
-  const [inputFile, ...args] = namedMarket ? [null, ...positionals] : positionals;
-  if ((!namedMarket && !inputFile) || args.length > 3 || (values.demo && values.symbol) || (values.save && !namedMarket)) {
+  const [inputFile, ...dates] = namedMarket ? [null, ...positionals] : positionals;
+  if ((!namedMarket && !inputFile) || dates.length > 2 || (values.demo && values.symbol) || (values.save && !namedMarket)) {
     throw new Error(USAGE);
   }
+  // 本金必须显式给出：策略文件不携带本金，也不存在预设资金档。
+  const capital = Number(values.capital);
+  if (values.capital === undefined || !Number.isFinite(capital) || capital <= 0) {
+    throw new Error('需要用 --capital 传入大于零的模拟本金（单位：元）');
+  }
+  if (!dates.every(validDate)) throw new Error(USAGE);
+  const [requestedStart, to] = dates;
 
   const repository = createStrategyRepository(new URL('./strategy/config/b7-high.json', ROOT));
   const strategy = validateStrategy(values.config ? repository.read(values.config) : repository.read());
-  const explicitLegacy = values.capital === undefined && Object.hasOwn(legacyReplayPresets(strategy), args[0]);
-  const profileId = explicitLegacy ? args[0]
-    : values.capital === undefined ? Object.keys(strategy.profiles ?? {})[0] : undefined;
-  const capital = profileId === undefined ? Number(values.capital ?? 100000) : undefined;
-  const dates = explicitLegacy ? args.slice(1) : args;
-  if (dates.length > 2 || !dates.every(validDate)) throw new Error(USAGE);
-  const [requestedStart, to] = dates;
 
   const catalog = readInstrumentCatalog(new URL('./market/config/instruments.json', ROOT));
   const markets = createMarketRepository({ directory: marketDirectory, catalog, synthetic: demoMarket });
@@ -55,7 +54,7 @@ function main() {
   const source = market ? (market.synthetic ? 'synthetic' : market.quote.source) : 'user-provided';
 
   const { report, backtest } = runBacktestReport(input, {
-    strategy, capital, profileId, from, to, source, symbol: market?.symbol,
+    strategy, capital, from, to, source, symbol: market?.symbol,
     sourceDigest: createSourceDigest(ROOT),
   });
 

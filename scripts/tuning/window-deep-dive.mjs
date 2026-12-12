@@ -1,6 +1,6 @@
 // 窗口候选深度检验：[2,3]（10:30+11:00）8 个单元收益全不劣，但逐组合回撤有 4 个恶化。
 // 这里看清回撤变化的绝对幅度、发生位置，以及预热长度敏感性与邻域稳健性。
-import { baseStrategy, variant, evaluate, SYMBOLS, PROFILES } from './harness.mjs';
+import { baseStrategy, variant, evaluate, SYMBOLS, CAPITALS } from './harness.mjs';
 import { readInstrumentCatalog } from '../../market/adapters/file-instrument-catalog.mjs';
 import { createMarketRepository } from '../../market/adapters/file-market-repository.mjs';
 import { toBacktestInput } from '../../market/adapters/backtest-input.mjs';
@@ -9,7 +9,6 @@ import { marketDirectory } from '../../storage/paths.mjs';
 import fs from 'node:fs';
 
 const BAR = ['09:30', '10:00', '10:30', '11:00', '13:00', '13:30', '14:00', '14:30'];
-const capitalOf = p => (p === '64' ? 157568 : 78784);
 const WINDOWS = {
   y2025: { from: '2025-01-02', to: '2025-12-31' },
   y2026: { from: '2026-01-05', to: '2026-12-09' },
@@ -45,12 +44,12 @@ for (const [name, patch] of CANDIDATES) {
   const strategy = patch ? variant(patch) : baseStrategy;
   console.log(name);
   for (const symbol of SYMBOLS) {
-    for (const profileId of PROFILES) {
-      const b = evaluate(baseStrategy, symbol, profileId, WINDOWS.both);
-      const c = evaluate(strategy, symbol, profileId, WINDOWS.both);
+    for (const capital of CAPITALS) {
+      const b = evaluate(baseStrategy, symbol, capital, WINDOWS.both);
+      const c = evaluate(strategy, symbol, capital, WINDOWS.both);
       const d = c.net - b.net;
       const dd = c.maxDDPct - b.maxDDPct;
-      console.log(`  ${symbol} p${profileId}: 净额 ${b.net.toFixed(0).padStart(6)} -> ${c.net.toFixed(0).padStart(6)} ` +
+      console.log(`  ${symbol} p${capital}: 净额 ${b.net.toFixed(0).padStart(6)} -> ${c.net.toFixed(0).padStart(6)} ` +
         `(${(d >= 0 ? '+' : '') + d.toFixed(0).padStart(6)}) | 回撤 ${b.maxDDPct.toFixed(2)}% -> ${c.maxDDPct.toFixed(2)}% ` +
         `(${(dd >= 0 ? '+' : '') + dd.toFixed(2)}) ${dd > 1e-6 ? '恶化' : 'ok'} | 成交 ${b.trades} -> ${c.trades}`);
     }
@@ -65,10 +64,10 @@ for (const warmup of ['2025-11-03', '2024-11-04']) {
     const strategy = patch ? variant(patch) : baseStrategy;
     let baseNet = 0, candNet = 0;
     for (const symbol of SYMBOLS) {
-      for (const profileId of PROFILES) {
+      for (const capital of CAPITALS) {
         const w = { from: '2026-01-05', to: '2026-12-09' };
-        baseNet += runBacktest(inputFor(symbol, warmup), { strategy: baseStrategy, profileId, from: w.from, to: w.to }).summary.liquidationNet;
-        candNet += runBacktest(inputFor(symbol, warmup), { strategy, profileId, from: w.from, to: w.to }).summary.liquidationNet;
+        baseNet += runBacktest(inputFor(symbol, warmup), { strategy: baseStrategy, capital, from: w.from, to: w.to }).summary.liquidationNet;
+        candNet += runBacktest(inputFor(symbol, warmup), { strategy, capital, from: w.from, to: w.to }).summary.liquidationNet;
       }
     }
     console.log(`  ${name.padEnd(20)} ${candNet.toFixed(0).padStart(7)}  较基线 ${(candNet - baseNet >= 0 ? '+' : '') + (candNet - baseNet).toFixed(0)}`);
@@ -91,8 +90,8 @@ for (const [name, patch] of NEIGHBORS) {
   const agg = {};
   for (const [k, w] of Object.entries(WINDOWS)) {
     const rows = [];
-    for (const symbol of SYMBOLS) for (const profileId of PROFILES) {
-      const r = evaluate(strategy, symbol, profileId, w);
+    for (const symbol of SYMBOLS) for (const capital of CAPITALS) {
+      const r = evaluate(strategy, symbol, capital, w);
       rows.push({ net: r.net, maxDDPct: r.maxDDPct, trades: r.trades });
     }
     agg[k] = {
@@ -104,8 +103,8 @@ for (const [name, patch] of NEIGHBORS) {
   const b = {};
   for (const [k, w] of Object.entries(WINDOWS)) {
     const rows = [];
-    for (const symbol of SYMBOLS) for (const profileId of PROFILES) {
-      const r = evaluate(baseStrategy, symbol, profileId, w);
+    for (const symbol of SYMBOLS) for (const capital of CAPITALS) {
+      const r = evaluate(baseStrategy, symbol, capital, w);
       rows.push({ net: r.net, maxDDPct: r.maxDDPct });
     }
     b[k] = { net: rows.reduce((s, r) => s + r.net, 0), worstDDPct: Math.max(...rows.map(r => r.maxDDPct)) };
@@ -125,8 +124,8 @@ for (const [name, strategy] of [['基线', baseStrategy], ['候选 [2,3]', cand]
   for (const symbol of SYMBOLS) {
     const market = repository.get(symbol);
     const input = toBacktestInput(market);
-    for (const profileId of PROFILES) {
-      const result = runBacktest(input, { strategy, profileId, from: WINDOWS.both.from, to: WINDOWS.both.to });
+    for (const capital of CAPITALS) {
+      const result = runBacktest(input, { strategy, capital, from: WINDOWS.both.from, to: WINDOWS.both.to });
       for (const t of result.trades) {
         if (t.side !== 'buy') continue;
         const time = t.stamp.slice(11, 16);

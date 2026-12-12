@@ -14,7 +14,7 @@ const DATASETS = ['replay', 'records'];
 export function bootstrapView({ market, markets, backtests, strategy }) {
   const demos = market.synthetic
     ? demoReplay(market, strategy).books.map(book => ({
-      id: book.id, strategy: strategy.id, version: strategy.version, profile: book.id,
+      id: book.id, strategy: strategy.id, version: strategy.version, capital: book.capital,
       from: market.firstDate, to: market.snapshotDate, source: demoReplay(market, strategy).source,
     }))
     : [];

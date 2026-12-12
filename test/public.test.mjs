@@ -51,7 +51,9 @@ test('公开数据支持页面、模型对比、K线和成交回放', async t =>
     assert.equal(candles.sector.rows.length, candles.rows.length);
   }
   const trades = await get('/api/strategy-trades');
-  assert.equal(trades.books.length, 2);
+  // 合成行情只预置一笔显式本金回放。
+  assert.equal(trades.books.length, 1);
+  assert.equal(trades.books[0].capital, 100000);
   assert.ok(trades.books.every(book => book.trades.length > 0));
   const post = (route, body) => fetch(url + route, {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
@@ -72,11 +74,13 @@ test('公开数据支持页面、模型对比、K线和成交回放', async t =>
   assert.equal((await fetch(url + '/api/predict', { method: 'POST' })).status, 409);
 });
 
-test('两个资金情景可重复运行，成交满足 T+1 与现金约束', () => {
-  for (const profileId of ['32', '64']) {
-    const a = runBacktest(input, { strategy: defaultStrategy, profileId });
-    const b = runBacktest(input, { strategy: defaultStrategy, profileId });
+test('不同模拟本金可重复运行，成交满足 T+1 与现金约束', () => {
+  // 合成示例行情成交量有限：20 万以上会被参与率上限挡住，因此这里用两只可成交的本金。
+  for (const capital of [100000, 150000]) {
+    const a = runBacktest(input, { strategy: defaultStrategy, capital });
+    const b = runBacktest(input, { strategy: defaultStrategy, capital });
     assert.deepEqual(a.summary, b.summary);
+    assert.equal(a.summary.capital, capital);
     assert.ok(a.trades.length > 0);
     assert.ok(a.summary.minCash >= 0);
     for (const trade of a.trades.filter(trade => trade.side === 'sell')) {
@@ -85,25 +89,28 @@ test('两个资金情景可重复运行，成交满足 T+1 与现金约束', () 
   }
 });
 
-test('独立策略文件可修改首仓、资金情景和撮合设置', async t => {
+test('独立策略文件可修改首仓与撮合设置，本金由命令行显式传入', async t => {
   const dataDir = await mkdtemp(path.join(tmpdir(), 'tradelab-strategy-'));
   t.after(() => rm(dataDir, { recursive: true, force: true }));
   const file = path.join(dataDir, 'b7-v2.json');
-  const baseline = runBacktest(input, { strategy: defaultStrategy, profileId: '32' });
+  const baseline = runBacktest(input, { strategy: defaultStrategy, capital: 100000 });
   const variant = structuredClone(defaultStrategy);
   variant.version = '2';
   variant.execution.commissionMin = 7;
-  variant.profiles = { research: { capital: baseline.summary.capital,
-    rules: { betaWeights: [.13, .145, .19] } } };
+  variant.rules.betaWeights = [.13, .145, .19];
   await writeFile(file, JSON.stringify(variant));
 
   const cli = fileURLToPath(new URL('../scripts/replay.mjs', import.meta.url));
-  const output = execFileSync(process.execPath, [cli, '--config', file, '--demo'], { encoding: 'utf8' });
+  // 不传 --capital 必须报错：策略文件不携带本金，也没有预设资金档。
+  assert.throws(() => execFileSync(process.execPath, [cli, '--config', file, '--demo'],
+    { encoding: 'utf8', stdio: 'pipe' }), /--capital/);
+  const output = execFileSync(process.execPath,
+    [cli, '--config', file, '--demo', '--capital', '250000'], { encoding: 'utf8' });
   const report = JSON.parse(output);
-  assert.deepEqual(report.strategy, { id: 'B7-High', version: '2', profile: 'research', rules: 'ladder' });
+  assert.deepEqual(report.strategy, { id: 'B7-High', version: '2', capital: 250000, rules: 'ladder' });
   assert.deepEqual(report.config.rules.betaWeights, [.13, .145, .19]);
   assert.equal(report.config.execution.commissionMin, 7);
-  assert.equal(report.summary.capital, baseline.summary.capital);
+  assert.equal(report.summary.capital, 250000);
   assert.notEqual(report.trades[0].qty, baseline.trades[0].qty);
   assert.notEqual(report.trades[0].fee, baseline.trades[0].fee);
   assert.equal(baseline.config.rules.betaWeights[0], .115);

@@ -26,7 +26,8 @@ export function createAppStore(initial) {
     applyBootstrap(boot, catalog) {
       const active = state.schemes?.strategies?.find(strategy => strategy.active);
       const isActive = run => run.strategy === active?.id && run.version === active?.version;
-      const defaultRuns = boot.strategyRuns.filter(run => run.metrics?.capital === DEFAULT_CAPITAL);
+      const capitalOf = run => run.metrics?.capital ?? run.capital;
+      const defaultRuns = boot.strategyRuns.filter(run => capitalOf(run) === DEFAULT_CAPITAL);
       const defaultRun = defaultRuns.find(isActive) ?? defaultRuns[0];
       const selected = boot.strategyRuns.find(run => run.id === state.strategyView) ?? defaultRun;
       const strategyView = selected?.id ?? null;
@@ -34,8 +35,8 @@ export function createAppStore(initial) {
         boot, catalog,
         strategyView,
         timeframe: !state.boot && strategyView ? '1d' : state.timeframe,
-        backtestCapital: !state.boot && Number.isFinite(selected?.metrics?.capital)
-          ? String(selected.metrics.capital) : state.backtestCapital,
+        backtestCapital: !state.boot && Number.isFinite(capitalOf(selected))
+          ? String(capitalOf(selected)) : state.backtestCapital,
         rangeTo: state.rangeTo || boot.snapshotDate,
         rangeFrom: state.rangeTo ? state.rangeFrom : boot.firstDate,
       }, { silent: true });
@@ -75,7 +76,7 @@ export function createAppStore(initial) {
       const run = state.boot.strategyRuns.find(item => item.id === id);
       if (!run) return;
       const scheme = state.schemes?.strategies?.find(item => item.id === run.strategy && item.version === run.version);
-      const capital = run.metrics?.capital ?? scheme?.profiles?.find(profile => profile.id === run.profile)?.capital;
+      const capital = run.metrics?.capital ?? run.capital;
       patch({
         page: 'overview', strategyView: id,
         timeframe: !state.strategyView && id ? '1d' : state.timeframe,

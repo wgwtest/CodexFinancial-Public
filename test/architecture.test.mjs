@@ -161,8 +161,8 @@ test('VER-07 目录配置新增证券时，同步、HTTP 与回测核心都无�
   const strategy = validateStrategy(
     createStrategyRepository(new URL('./strategy/config/b7-high.json', ROOT)).read());
   const input = resolveBacktestInput(market);
-  const backtest = runBacktest(input, { strategy, profileId: '32', from: input.days[15].date });
-  assert.equal(backtest.summary.capital, 78784);
+  const backtest = runBacktest(input, { strategy, capital: 100000, from: input.days[15].date });
+  assert.equal(backtest.summary.capital, 100000);
   assert.ok(backtest.trades.length > 0);
 
   // HTTP 适配器同样不需要改动。

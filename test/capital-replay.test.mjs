@@ -20,8 +20,8 @@ test('策略文件只定义规则，回测本金作为独立实参注入', () =>
     assert.equal(Object.hasOwn(strategy, 'capital'), false, file);
     assert.equal(strategy.rules.betaWeights[0], .115, file);
     const input = resolveBacktestInput(demoMarket);
-    const first = runBacktest(input, { strategy, capital: 100000, profileId: '32' });
-    const second = runBacktest(input, { strategy, capital: 173246.58, profileId: '64' });
+    const first = runBacktest(input, { strategy, capital: 100000 });
+    const second = runBacktest(input, { strategy, capital: 173246.58 });
     assert.deepEqual(first.config, second.config);
     assert.deepEqual([first.summary.capital, second.summary.capital], [100000, 173246.58]);
   }
@@ -77,8 +77,8 @@ test('按人民币运行并保存回测，换本金时保留同一套策略和�
 });
 
 test('顶栏只有一个策略入口，结果区为六项指标各显示一个数值', () => {
-  const olderRun = { id: 'legacy', strategy: 'B7-High', version: '1', profile: '32', metrics: { capital: 78784 } };
-  const exactRun = { ...olderRun, id: 'exact', profile: 'capital', metrics: { capital: 100000 } };
+  const olderRun = { id: 'legacy', strategy: 'B7-High', version: '1', capital: 78784, metrics: { capital: 78784 } };
+  const exactRun = { ...olderRun, id: 'exact', capital: 100000, metrics: { capital: 100000 } };
   const scheme = { file: 'b7-high.json', id: 'B7-High', version: '1', active: true, valid: true };
   const { state, actions } = createAppStore({ page: 'overview', strategyView: null, timeframe: '1h' });
   actions.applySchemes({ active: scheme.file, strategies: [scheme] });

@@ -2,12 +2,11 @@
 // regime 过滤、加仓确认、风险模式、再入场、账户风控）。这里逐个单独打开，
 // 看每个开关在「两年 + 完整预热」口径下相对基线的方向与幅度。
 // 目的不是找最终解，而是找出哪几个维度值得深入搜索。
-import { baseStrategy, variant, evaluate, SYMBOLS, PROFILES } from './harness.mjs';
+import { baseStrategy, variant, evaluate, SYMBOLS, CAPITALS } from './harness.mjs';
 import { createStrategyRepository } from '../../storage/strategy-repository.mjs';
 import { validateStrategy } from '../../strategy/backtest.mjs';
 
 const pct = v => (v >= 0 ? '+' : '') + v.toFixed(2) + '%';
-const capitalOf = p => (p === '64' ? 157568 : 78784);
 
 const WINDOWS = {
   y2025: { from: '2025-01-02', to: '2025-12-31' },
@@ -18,12 +17,12 @@ const WINDOWS = {
 function run(strategy, window) {
   const rows = [];
   for (const symbol of SYMBOLS) {
-    for (const profileId of PROFILES) {
-      const r = evaluate(strategy, symbol, profileId, window);
-      rows.push({ symbol, profileId, net: r.net, maxDDPct: r.maxDDPct, trades: r.trades });
+    for (const capital of CAPITALS) {
+      const r = evaluate(strategy, symbol, capital, window);
+      rows.push({ symbol, capital, net: r.net, maxDDPct: r.maxDDPct, trades: r.trades });
     }
   }
-  const capital = rows.reduce((s, r) => s + capitalOf(r.profileId), 0);
+  const capital = rows.reduce((s, r) => s + r.capital, 0);
   const net = rows.reduce((s, r) => s + r.net, 0);
   return {
     rows, net, returnPct: net / capital * 100,

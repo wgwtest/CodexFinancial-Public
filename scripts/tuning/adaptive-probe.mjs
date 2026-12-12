@@ -3,7 +3,7 @@
 // 但高波动日可能需要等更久、低波动日可以更早。框架目前只能声明固定窗口，
 // 无法按当日波动调整——这是一个真实的能力缺口。
 // 这里先验证缺口是否值得补：按 ATR 分组，看每组的实际收益与最优时点是否不同。
-import { baseStrategy, variant, evaluate, SYMBOLS, PROFILES } from './harness.mjs';
+import { baseStrategy, variant, evaluate, SYMBOLS, CAPITALS } from './harness.mjs';
 import { readInstrumentCatalog } from '../../market/adapters/file-instrument-catalog.mjs';
 import { createMarketRepository } from '../../market/adapters/file-market-repository.mjs';
 import { toBacktestInput } from '../../market/adapters/backtest-input.mjs';
@@ -78,8 +78,8 @@ for (const symbol of SYMBOLS) {
     for (const delay of DELAYS) {
       const strategy = variant({ rules: { betaSlots: [0, 1] }, execution: { delay } });
       let buys = 0, planned = 0, give = 0;
-      for (const profileId of PROFILES) {
-        const result = runBacktest(input, { strategy, profileId, from: '2025-01-02', to: '2026-12-09' });
+      for (const capital of CAPITALS) {
+        const result = runBacktest(input, { strategy, capital, from: '2025-01-02', to: '2026-12-09' });
         planned += result.orders.filter(o => o.side === 'buy' && dateSet.has(o.stamp.slice(0, 10))).length;
         for (const t of result.trades) {
           if (t.side !== 'buy' || !dateSet.has(t.stamp.slice(0, 10))) continue;
@@ -113,8 +113,8 @@ for (const symbol of SYMBOLS) {
     for (const delay of DELAYS) {
       const strategy = variant({ rules: { betaSlots: [0, 1] }, execution: { delay } });
       let net = 0;
-      for (const profileId of PROFILES) {
-        const result = runBacktest(input, { strategy, profileId, from: '2025-01-02', to: '2026-12-09' });
+      for (const capital of CAPITALS) {
+        const result = runBacktest(input, { strategy, capital, from: '2025-01-02', to: '2026-12-09' });
         for (const t of result.trades) {
           if (t.side !== 'sell' || !dateSet.has(t.stamp.slice(0, 10))) continue;
           net += t.net ?? 0;

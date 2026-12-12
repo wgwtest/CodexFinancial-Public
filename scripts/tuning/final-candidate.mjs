@@ -1,6 +1,6 @@
 // 最终候选定型验证：窗口 slots[0,1] delay 2 + betaTailCapATR 5。
 // 全部检验：年度、逐组合、季度、预热、邻域、杠杆判别、成交质量。
-import { baseStrategy, variant, evaluate, SYMBOLS, PROFILES } from './harness.mjs';
+import { baseStrategy, variant, evaluate, SYMBOLS, CAPITALS } from './harness.mjs';
 import { readInstrumentCatalog } from '../../market/adapters/file-instrument-catalog.mjs';
 import { createMarketRepository } from '../../market/adapters/file-market-repository.mjs';
 import { toBacktestInput } from '../../market/adapters/backtest-input.mjs';
@@ -8,7 +8,6 @@ import { runBacktest } from '../../application/backtest-service.mjs';
 import { marketDirectory } from '../../storage/paths.mjs';
 import fs from 'node:fs';
 
-const capitalOf = p => (p === '64' ? 157568 : 78784);
 const PATCH = { rules: { betaSlots: [0, 1] }, risk: { betaTailCapATR: 5 }, execution: { delay: 2 } };
 const cand = variant(PATCH);
 const winOnly = variant({ rules: { betaSlots: [0, 1] }, execution: { delay: 2 } });
@@ -27,15 +26,15 @@ const QUARTERS = [
 
 function agg(strategy, window) {
   const rows = [];
-  for (const symbol of SYMBOLS) for (const profileId of PROFILES) {
-    const r = evaluate(strategy, symbol, profileId, window);
-    rows.push({ symbol, profileId, net: r.net, returnPct: r.returnPct, maxDDPct: r.maxDDPct, trades: r.trades,
+  for (const symbol of SYMBOLS) for (const capital of CAPITALS) {
+    const r = evaluate(strategy, symbol, capital, window);
+    rows.push({ symbol, capital, net: r.net, returnPct: r.returnPct, maxDDPct: r.maxDDPct, trades: r.trades,
       fees: r.fees, closedCycles: r.closedCycles, profitableCycles: r.profitableCycles, lossCycles: r.lossCycles,
       maxDeployedPct: r.maxDeployedPct, exposedFraction: r.exposedFraction });
   }
-  const capital = rows.reduce((s, r) => s + capitalOf(r.profileId), 0);
+  const capital = rows.reduce((s, r) => s + r.capital, 0);
   const net = rows.reduce((s, r) => s + r.net, 0);
-  const deployed = rows.reduce((s, r) => s + r.maxDeployedPct * capitalOf(r.profileId) / 100, 0);
+  const deployed = rows.reduce((s, r) => s + r.maxDeployedPct * r.capital / 100, 0);
   return {
     rows, net, returnPct: net / capital * 100, deployed,
     worstDDPct: Math.max(...rows.map(r => r.maxDDPct)),
@@ -73,7 +72,7 @@ for (const [k, w] of Object.entries(YEARS)) {
     const dd = c.rows[i].maxDDPct - b.rows[i].maxDDPct;
     if (d < -1e-6) worse++;
     if (dd > 1e-6) ddWorse++;
-    console.log(`  ${w.label.padEnd(8)} ${c.rows[i].symbol} p${c.rows[i].profileId}: ${b.rows[i].net.toFixed(0).padStart(6)} → ${c.rows[i].net.toFixed(0).padStart(6)} ` +
+    console.log(`  ${w.label.padEnd(8)} ${c.rows[i].symbol} p${c.rows[i].capital}: ${b.rows[i].net.toFixed(0).padStart(6)} → ${c.rows[i].net.toFixed(0).padStart(6)} ` +
       `(${(d >= 0 ? '+' : '') + d.toFixed(0).padStart(6)}) ${d >= -1e-6 ? 'ok' : '变差'} | ` +
       `回撤 ${b.rows[i].maxDDPct.toFixed(2)}% → ${c.rows[i].maxDDPct.toFixed(2)}% (${(dd >= 0 ? '+' : '') + dd.toFixed(2)}) ${dd > 1e-6 ? '恶化' : 'ok'} | ` +
       `周期 ${b.rows[i].closedCycles}(盈${b.rows[i].profitableCycles}) → ${c.rows[i].closedCycles}(盈${c.rows[i].profitableCycles})`);
@@ -112,9 +111,9 @@ const warm = {};
 for (const w of ['2025-11-03', '2024-11-04']) {
   const win = { from: '2026-01-05', to: '2026-12-09' };
   let bNet = 0, cNet = 0;
-  for (const symbol of SYMBOLS) for (const profileId of PROFILES) {
-    bNet += runBacktest(inputFor(symbol, w), { strategy: baseStrategy, profileId, from: win.from, to: win.to }).summary.liquidationNet;
-    cNet += runBacktest(inputFor(symbol, w), { strategy: cand, profileId, from: win.from, to: win.to }).summary.liquidationNet;
+  for (const symbol of SYMBOLS) for (const capital of CAPITALS) {
+    bNet += runBacktest(inputFor(symbol, w), { strategy: baseStrategy, capital, from: win.from, to: win.to }).summary.liquidationNet;
+    cNet += runBacktest(inputFor(symbol, w), { strategy: cand, capital, from: win.from, to: win.to }).summary.liquidationNet;
   }
   warm[w] = { base: bNet, cand: cNet, delta: cNet - bNet };
   console.log(`  预热自 ${w}  基线 ${bNet.toFixed(0)}  候选 ${cNet.toFixed(0)}  增量 ${(cNet - bNet >= 0 ? '+' : '') + (cNet - bNet).toFixed(0)}`);
@@ -171,8 +170,8 @@ for (const [name, strategy] of [['基线', baseStrategy], ['候选', cand]]) {
   let buys = 0, planned = 0, give = 0, gap = 0;
   for (const symbol of SYMBOLS) {
     const input = toBacktestInput(repository.get(symbol));
-    for (const profileId of PROFILES) {
-      const result = runBacktest(input, { strategy, profileId, from: YEARS.both.from, to: YEARS.both.to });
+    for (const capital of CAPITALS) {
+      const result = runBacktest(input, { strategy, capital, from: YEARS.both.from, to: YEARS.both.to });
       planned += result.orders.filter(o => o.side === 'buy').length;
       for (const t of result.trades) {
         if (t.side !== 'buy') continue;

@@ -1,7 +1,7 @@
 // Strict search: require the candidate to be no worse than the baseline on EVERY
 // symbol/profile cell (full range, in-sample and out-of-sample) with no drawdown
 // degradation. This rejects "improvements" that merely move profit between symbols.
-import { baseStrategy, variant, assess, score, objective, evaluate, SYMBOLS, PROFILES } from './harness.mjs';
+import { baseStrategy, variant, assess, score, objective, evaluate, SYMBOLS, CAPITALS } from './harness.mjs';
 import fs from 'node:fs';
 
 const pct = v => v.toFixed(2) + '%';
@@ -20,11 +20,11 @@ const SPACE = {
 
 const baseCells = {};
 for (const symbol of SYMBOLS) {
-  for (const profileId of PROFILES) {
-    baseCells[symbol + profileId] = {
-      full: evaluate(baseStrategy, symbol, profileId, FULL),
-      early: evaluate(baseStrategy, symbol, profileId, EARLY),
-      late: evaluate(baseStrategy, symbol, profileId, LATE),
+  for (const capital of CAPITALS) {
+    baseCells[symbol + capital] = {
+      full: evaluate(baseStrategy, symbol, capital, FULL),
+      early: evaluate(baseStrategy, symbol, capital, EARLY),
+      late: evaluate(baseStrategy, symbol, capital, LATE),
     };
   }
 }
@@ -55,11 +55,11 @@ while (true) {
     let worstDelta = Infinity;
     let ddWorse = false;
     for (const symbol of SYMBOLS) {
-      for (const profileId of PROFILES) {
-        const key = symbol + profileId;
-        const cFull = evaluate(strategy, symbol, profileId, FULL);
-        const cEarly = evaluate(strategy, symbol, profileId, EARLY);
-        const cLate = evaluate(strategy, symbol, profileId, LATE);
+      for (const capital of CAPITALS) {
+        const key = symbol + capital;
+        const cFull = evaluate(strategy, symbol, capital, FULL);
+        const cEarly = evaluate(strategy, symbol, capital, EARLY);
+        const cLate = evaluate(strategy, symbol, capital, LATE);
         const delta = cFull.net - baseCells[key].full.net;
         worstDelta = Math.min(worstDelta, delta);
         if (delta < -1e-6) allCellsOk = false;
