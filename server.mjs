@@ -15,16 +15,18 @@ import { createSourceDigest } from './storage/source-digest.mjs';
 import {
   backtestDirectory, marketDirectory, openBacktestDirectory, openPersonalStore, personalDirectory,
 } from './storage/paths.mjs';
+import { strategyProfile } from './strategy/profile.mjs';
 import { validateStrategy } from './strategy/backtest.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 
 /** 前端静态文件清单：只暴露白名单内的入口与资源。 */
 const ASSETS = [
-  'app.mjs', 'styles.css', 'chart-first.css', 'favicon.svg',
-  'api/client.mjs', 'state/app-store.mjs', 'state/format.mjs',
-  'views/replay-quality.mjs', 'views/shell.mjs', 'views/overview.mjs', 'views/ledger.mjs', 'views/methods.mjs', 'views/dialogs.mjs',
-  'views/schemes.mjs', 'views/forecast-scores.mjs', 'controllers/workspace.mjs', 'controllers/backtest.mjs',
+  'app.mjs', 'styles.css', 'chart-first.css', 'strategy-state.css', 'favicon.svg',
+  'api/client.mjs', 'state/app-store.mjs', 'state/format.mjs', 'state/window-time.mjs', 'state/sell-plan.mjs', 'charts/exit-tags.mjs',
+  'views/strategy-state.mjs', 'views/decision-flow.mjs', 'controllers/state-selection.mjs', 'controllers/panel-position.mjs', 'charts/state-marker.mjs',
+  'views/decision-details.mjs', 'views/replay-quality.mjs', 'views/shell.mjs', 'views/overview.mjs', 'views/ledger.mjs', 'views/methods.mjs', 'views/dialogs.mjs',
+  'views/schemes.mjs', 'views/strategy-profile.mjs', 'views/forecast-scores.mjs', 'controllers/workspace.mjs', 'controllers/backtest.mjs',
   'charts/market-chart.mjs', 'charts/market-comparison.mjs', 'charts/trade-overlay.mjs', 'charts/order-prices.mjs',
 ];
 
@@ -57,7 +59,7 @@ export function createServer({
 
   return createApp({
     handleApi: createApiHandler({
-      markets, backtests, personal, strategy, strategyRepository, validateStrategy,
+      markets, backtests, personal, strategy, strategyRepository, validateStrategy, describeStrategy: strategyProfile,
       sourceDigest: createSourceDigest(new URL('./', import.meta.url)),
     }),
     handleAsset: createAssetHandler({

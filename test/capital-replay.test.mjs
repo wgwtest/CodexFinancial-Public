@@ -62,7 +62,7 @@ test('按人民币运行并保存回测，换本金时保留同一套策略和�
   const replay = await (await fetch(replayUrl)).json();
   assert.deepEqual(replay.priceWindows, small.facts.priceWindows);
   assert.ok(replay.priceWindows.some(window => window.buy > 0));
-  assert.ok(replay.priceWindows.some(window => window.arm > 0 || window.sell > 0));
+  assert.ok(replay.decisionTrace.windows.some(window => window.levels.target > 0));
   const runFile = path.join(backtestDir, 'v3', 'runs', a.id + '.json');
   for (const invalid of [{ ...small, schema: 'BacktestResult/v2' },
     { ...small, facts: { ...small.facts, priceWindows: [] } }, { ...small, sessions: [] }]) {

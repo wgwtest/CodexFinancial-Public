@@ -1,3 +1,4 @@
+import { ruleSets } from '../strategy/rules/registry.mjs';
 // 研究台应用服务：装配前端所需的引导数据、K线、成交回放与预测台账 DTO。
 // 只依赖端口（行情仓储、回测仓储、个人记录仓储）与领域模块，不访问文件系统或 HTTP。
 import { experimentCatalog, experimentView } from './experiment-service.mjs';
@@ -65,7 +66,8 @@ export function strategyReplay({ symbol, backtests, run }) {
   return {
     schema: BACKTEST_REPLAY_DTO_SCHEMA, ...stored.meta,
     books: [mapBacktestReplay(run, stored.facts)], comparisons,
-    priceWindows: stored.facts.priceWindows, events: stored.facts.events, config: stored.config,
+    decisionTrace: stored.facts.decisionTrace, priceWindows: stored.facts.priceWindows, events: stored.facts.events, config: stored.config,
+    workflow: ruleSets[stored.facts.summary?.ruleSet]?.workflow?.(stored),
     provenance: stored.provenance,
   };
 }

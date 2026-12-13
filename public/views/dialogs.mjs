@@ -10,7 +10,7 @@ export function closeModal() {
   document.querySelector('#new-record')?.focus();
 }
 
-function openModal(content) {
+export function openModal(content) {
   closeModal();
   container = document.createElement('div');
   container.className = 'modal-backdrop';

@@ -12,7 +12,7 @@ export function demoReplay(market, strategy, capital = DEFAULT_CAPITAL) {
     schema: BACKTEST_REPLAY_DTO_SCHEMA,
     strategy: strategy.id, version: strategy.version, symbol: market.symbol,
     from: market.firstDate, to: market.snapshotDate, source: market.quote.source,
-    books: [mapBacktestReplay('demo', result)], priceWindows: result.priceWindows,
+    books: [mapBacktestReplay('demo', result)], decisionTrace: result.decisionTrace, priceWindows: result.priceWindows,
     events: result.events, comparisons: [],
   };
   cache.set(market, { strategy, capital, replay });

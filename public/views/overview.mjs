@@ -1,6 +1,6 @@
 // 走势页展示成交回放绩效。预测评分和试验控制由台账页使用。
 // 只读取状态并输出标记，不拼接接口地址，也不修改状态。
-import { esc, num } from '../state/format.mjs';
+import { esc, num, newestSchemes, beijingTime } from '../state/format.mjs';
 
 const money = new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const signed = (value, format) => (value > 0 ? '+' : '') + format(value);
@@ -12,14 +12,15 @@ export function backtestForm(state) {
   const current = state.boot.strategyRuns.find(run => run.id === state.strategyView);
   const preferred = schemes.find(scheme => scheme.id === current?.strategy && scheme.version === current?.version);
   const selected = state.backtestStrategyFile ?? preferred?.file ?? state.schemes.active;
-  const options = schemes.map(scheme =>
-    `<option value="${esc(scheme.file)}" ${scheme.file === selected ? 'selected' : ''}>${esc(scheme.id)} v${esc(scheme.version)}</option>`).join('');
+  const options = newestSchemes(schemes).map(scheme =>
+    `<option value="${esc(scheme.file)}" ${scheme.file === selected ? 'selected' : ''}>${esc(scheme.id)} v${esc(scheme.version)}　·　${beijingTime(scheme.profile?.registeredAt)}</option>`).join('');
   const { firstDate, snapshotDate } = state.boot;
   const earliestThisYear = [firstDate, snapshotDate.slice(0, 4) + '-01-01'].sort().at(-1);
   const dates = `min="${esc(firstDate)}" max="${esc(snapshotDate)}"`;
   const busy = state.backtestPending;
   return `<form class="backtest-form" id="backtest-form">
-    <label>策略<select name="strategyFile">${options}</select></label>
+    <label class="strategy-picker">策略<select name="strategyFile" title="策略版本 · 首次登记时间（北京时间，新到旧）">${options}</select></label>
+    <button type="button" class="spec-open" data-spec="">策略说明</button>
     <label>模拟本金（元）<input name="capital" type="number" inputmode="decimal" step="0.01" min="0.01" required value="${esc(state.backtestCapital)}"></label>
     <div class="backtest-dates">
       <label>起始日期<input name="from" type="date" ${dates} value="${esc(state.backtestFrom ?? current?.from ?? earliestThisYear)}"></label>

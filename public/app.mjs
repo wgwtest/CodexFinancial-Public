@@ -10,12 +10,16 @@ import { backtestForm, overview } from './views/overview.mjs';
 import { ledger, recordsTable } from './views/ledger.mjs';
 import { schemesPage } from './views/schemes.mjs';
 import { methodsPage } from './views/methods.mjs';
-import { bindModalKeys, openDetail, openForm } from './views/dialogs.mjs';
+import { profileMarkup } from './views/strategy-profile.mjs';
+import { bindModalKeys, openDetail, openForm, openModal } from './views/dialogs.mjs';
 import { chartMarkup, destroyChart, mountChart } from './charts/market-chart.mjs';
 
 const $ = selector => document.querySelector(selector);
 const initialQuery = new URLSearchParams(location.search);
 
+const requestedTime = initialQuery.get('stateAt');
+const stateWindow = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(requestedTime)
+  ? requestedTime.replace('T', ' ') + ':00' : null;
 const api = createApiClient(initialQuery.get('symbol') ?? 'DEMO');
 const store = createAppStore({
   page: 'overview', dataset: 'replay', experiment: 'five-hour', method: 'zero',
@@ -25,6 +29,7 @@ const store = createAppStore({
   relativeCompare: false, indexChoice: 'market',
   candles: null, rows: [], bars: [], boot: null, allRows: [],
   strategyView: initialQuery.get('strategy'), tradeReplay: null,
+  stateWindow, showStrategyState: Boolean(stateWindow),
   focusForecastId: null, focusTradeTime: null, schemes: null,
 });
 const { state, actions, pageSize } = store;
@@ -81,6 +86,7 @@ function openRecord(id) {
 
 function rememberReplay(id) {
   const url = new URL(location.href);
+  url.searchParams.delete('stateAt');
   url.searchParams.set('strategy', id);
   history.replaceState(null, '', url);
 }
@@ -92,6 +98,13 @@ function openReplay(id) {
 
 function bindDashboard() {
   const form = $('#backtest-form');
+  document.querySelectorAll('[data-spec]').forEach(el => {
+    el.onclick = () => {
+      const file = el.dataset.spec || form?.elements.strategyFile.value;
+      const scheme = state.schemes?.strategies.find(s => s.file === file);
+      if (scheme) openModal(profileMarkup(scheme));
+    };
+  });
   if (form) bindBacktestForm(form, { state, actions, api, openReplay, toast });
   document.querySelectorAll('[data-timeframe]').forEach(el => {
     el.onclick = () => actions.setTimeframe(el.dataset.timeframe);

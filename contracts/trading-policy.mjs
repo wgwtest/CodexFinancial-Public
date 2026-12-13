@@ -21,3 +21,7 @@ export function validQuantity(side, qty, available = 0) {
   if (!Number.isSafeInteger(qty) || qty <= 0) return false;
   return qty % 100 === 0 || (side === 'sell' && qty <= available && qty % 100 === available % 100);
 }
+
+export function insideDailyBand(price, policy) {
+  return Number.isFinite(price) && price >= policy.lower && price <= policy.upper;
+}

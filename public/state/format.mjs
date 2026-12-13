@@ -43,3 +43,22 @@ export function result(r) {
   if (r.directionHit === null) return '<span class="result wait">未评分</span>';
   return `<span class="result ${r.directionHit ? 'hit' : 'miss'}">${r.directionHit ? '✓ 方向正确' : '× 方向错误'}</span>`;
 }
+
+// 只接受带时区的时间戳，避免浏览器本地时间以及行情日期影响版本顺序。
+const beijing = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Asia/Shanghai', year:'numeric', month:'2-digit', day:'2-digit',
+  hour:'2-digit', minute:'2-digit', second:'2-digit', hourCycle:'h23',
+});
+function instant(value) {
+  if (typeof value !== 'string' || !/(Z|[+-]\d\d:\d\d)$/.test(value)) return null;
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) ? ms : null;
+}
+export function beijingTime(value) {
+  const ms = instant(value);
+  return ms === null ? '时间未登记' : beijing.format(ms);
+}
+export function newestSchemes(items) {
+  const stamp = item => instant(item.profile?.registeredAt) ?? -Infinity;
+  return [...items].sort((a,b) => stamp(b)-stamp(a) || a.file.localeCompare(b.file));
+}

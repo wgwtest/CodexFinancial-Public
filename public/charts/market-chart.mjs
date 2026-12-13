@@ -4,10 +4,14 @@ import { replayQuality } from '../views/replay-quality.mjs';
 import { createChart, CandlestickSeries, HistogramSeries, LineSeries, LineStyle, CrosshairMode } from '/vendor/charts.mjs';
 import { comparisonWindow } from './market-comparison.mjs';
 import { mountTradeOverlay, tradeReadoutMarkup } from './trade-overlay.mjs';
+import { stateToolbar, statePanel } from '../views/strategy-state.mjs';
+import { bindPanelPosition } from '../controllers/panel-position.mjs';
+import { bindStateSelection } from '../controllers/state-selection.mjs';
+import { attachStateMarker, revealState } from './state-marker.mjs';
 import { mountOrderPrices, orderPriceControls } from './order-prices.mjs';
 import { esc } from '../state/format.mjs';
 
-let chart = null, observer = null;
+let chart = null, observer = null, releasePanel = null;
 
 const price = v => typeof v === 'number' ? v.toFixed(2) : '—';
 const stamp = t => Date.parse(t.replace(' ', 'T') + '+08:00') / 1000;
@@ -18,6 +22,8 @@ const fullTime = t => new Intl.DateTimeFormat('sv-SE', {
 const volume = v => v >= 1e8 ? (v / 1e8).toFixed(2) + '亿股' : (v / 1e4).toFixed(2) + '万股';
 
 export function destroyChart() {
+  releasePanel?.();
+  releasePanel = null;
   observer?.disconnect();
   observer = null;
   chart?.remove();
@@ -57,11 +63,11 @@ export function chartMarkup(state) {
   const sectorToggle = relative
     ? `<label><input type="checkbox" id="toggle-sector" ${state.showSector !== false ? 'checked' : ''}>示例板块</label>` : '';
   const latestLabel = replay ? '回放收盘价' : state.boot?.quote?.live ? '最新价' : '最新收盘价';
-  return `<div class="market-toolbar"><div class="timeframes" role="group" aria-label="K线周期">${timeframes}</div><div class="indicator-options"><label><input type="checkbox" id="toggle-relative" ${relative ? 'checked' : ''}>百分比对比（切换刻度）</label>${indexChoice}<label><input type="checkbox" id="toggle-benchmark" ${state.showBenchmark !== false ? 'checked' : ''}>${relative ? marketName : '对照指数'}</label>${sectorToggle}<label title="历史价格均线，不是预测"><input type="checkbox" id="toggle-ma" ${state.showMA ? 'checked' : ''}>均线</label><label ${replay ? 'hidden' : ''} title="日线不叠加小时预测"><input type="checkbox" id="toggle-forecast" ${state.showForecast ? 'checked' : ''} ${daily ? 'disabled' : ''}>预测对照</label><button class="chart-reset" id="reset-chart">重置视野</button></div></div>
+  return `<div class="market-toolbar"><div class="timeframes" role="group" aria-label="K线周期">${timeframes}</div><div class="indicator-options"><label><input type="checkbox" id="toggle-relative" ${relative ? 'checked' : ''}>百分比对比（切换刻度）</label>${indexChoice}<label><input type="checkbox" id="toggle-benchmark" ${state.showBenchmark !== false ? 'checked' : ''}>${relative ? marketName : '对照指数'}</label>${sectorToggle}<label title="历史价格均线，不是预测"><input type="checkbox" id="toggle-ma" ${state.showMA ? 'checked' : ''}>均线</label><label ${replay ? 'hidden' : ''} title="日线不叠加小时预测"><input type="checkbox" id="toggle-forecast" ${state.showForecast ? 'checked' : ''} ${daily ? 'disabled' : ''}>预测对照</label>${replay ? stateToolbar(state.tradeReplay.decisionTrace) : ''}<button class="chart-reset" id="reset-chart">重置视野</button></div></div>
  ${replay ? '' : `<div class="explicit-legend" aria-label="图表说明"><span><i class="candle-key"></i><b>${esc(state.boot.name)} K线 · ${relative ? '涨跌幅 %' : '右轴 / 元'}</b></span><span class="benchmark-legend"><i class="${!relative && state.indexChoice !== 'market' ? 'sector-key' : 'benchmark-key'}"></i><b>${relative ? '示例大盘' : indexName + ' · 左轴 / 点'}</b></span>${relative ? '<span class="sector-legend"><i class="sector-key"></i><b>示例板块</b></span>' : ''}<span id="relationship-summary"></span>${showForecastControls ? '<span><i class="forecast-key"></i><b>预测价</b></span><span><i class="actual-line-key"></i><b>实际终点</b></span>' : ''}</div>`}
  <div class="comparison-panel" ${showForecastControls ? '' : 'hidden'}><div class="comparison-head"><button id="compare-prev" aria-label="上一条预测">‹</button><span id="compare-position"></span><button id="compare-next" aria-label="下一条预测">›</button></div><div id="compare-values" class="compare-values">${comparisonValues(focus)}</div><button id="compare-details" class="compact-details" ${focus ? '' : 'disabled'}>单笔详情</button></div>
  ${replay ? tradeReadoutMarkup(orderPriceControls(state)) : ''}
- <div class="chart-latest-price" aria-label="最新行情价格">${latestLabel} <strong>${price(replay ? replayClose?.close : state.boot?.quote?.price)}</strong> 元 <small>${esc(replay ? replayClose?.time : state.boot?.quote?.asOf ?? '')} 北京时间 · ${replay ? esc(state.tradeReplay.source) : esc(state.boot.quote.source)}</small>${replay ? replayQuality(state.tradeReplay) : ''}</div><div class="ohlc-strip" id="ohlc-values">正在读取K线…</div><div id="market-chart" class="candle-chart" role="img" aria-label="${esc(state.boot.name)} ${state.timeframe}蜡烛图，右轴为股价元；对照指数使用左轴点数${replay ? '；标记显示模拟买入、补仓和卖出' : showForecastControls ? '；橙色虚线为预测，蓝色圆点为实际终点' : ''}"></div><div class="market-chart-bottom"><span id="candle-provenance">K线 · 北京时间 · 不复权</span><a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">TradingView Lightweight Charts™</a></div>`;
+ <div class="chart-latest-price" aria-label="最新行情价格">${latestLabel} <strong>${price(replay ? replayClose?.close : state.boot?.quote?.price)}</strong> 元 <small>${esc(replay ? replayClose?.time : state.boot?.quote?.asOf ?? '')} 北京时间 · ${replay ? esc(state.tradeReplay.source) : esc(state.boot.quote.source)}</small>${replay ? replayQuality(state.tradeReplay) : ''}</div><div class="ohlc-strip" id="ohlc-values">正在读取K线…</div>${replay ? '<div class="sf-stage">' : ''}<div id="market-chart" class="candle-chart" role="img" aria-label="${esc(state.boot.name)} ${state.timeframe}蜡烛图，右轴为股价元；对照指数使用左轴点数${replay ? '；标记显示模拟买入、补仓和卖出' : showForecastControls ? '；橙色虚线为预测，蓝色圆点为实际终点' : ''}"></div>${replay ? statePanel() + '</div>' : ''}<div class="market-chart-bottom"><span id="candle-provenance">K线 · 北京时间 · 不复权</span><a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">TradingView Lightweight Charts™</a></div>`;
 }
 
 /**
@@ -200,10 +206,10 @@ export function mountChart({ state, actions, onForecastDetail }) {
 
     }
   }
-  let currentBar = bars.at(-1);
+  let currentBar = bars.at(-1), pinnedBar = null, selection, syncTrade;
   const orderPrices = state.strategyView ? mountOrderPrices({
-    chart, candles, windows: state.tradeReplay?.priceWindows, bars, timeframe: state.timeframe,
-    stamp, priceValue: value, actions, onToggle: () => readout(currentBar),
+    chart, candles, replay: state.tradeReplay, bars, timeframe: state.timeframe,
+    stamp, priceValue: value, actions, onDay: date => selection?.day?.(date), onToggle: () => readout(currentBar),
   }) : null;
   const readout = r => {
     currentBar = r;
@@ -214,13 +220,46 @@ export function mountChart({ state, actions, onForecastDetail }) {
     if (p.time) {
       const r = bars.find(row => row.time === p.time);
       if (r) readout(r);
-    } else readout(bars.at(-1));
+    } else readout(pinnedBar ?? bars.at(-1));
   });
   // 隐藏的预测序列会引入额外时间点，因此按时间戳而不是数组下标定位，视野始终停在所选日期。
-  if (state.strategyView) mountTradeOverlay({ chart, candles, state, actions, bars, stamp, priceValue: value,
-    orderLimit: orderPrices?.atFill });
-  const reset = () => chart.timeScale().fitContent();
+  const mountedChart = chart;
+  if (state.strategyView) {
+    const panel = document.querySelector('#toggle-state') && document.querySelector('#state-float');
+    let placement;
+    if (panel) {
+      const scale = mountedChart.timeScale();
+      placement = bindPanelPosition(panel, () => ({
+        left: mountedChart.priceScale('left').width(),
+        right: mountedChart.priceScale('right').width(),
+        bottom: scale.height(),
+      }), state.statePanelPosition, point => actions.setChartState({ statePanelPosition: point }));
+      scale.subscribeSizeChange(placement.layout);
+      releasePanel = () => {
+        scale.unsubscribeSizeChange(placement.layout);
+        placement.destroy();
+      };
+    }
+    selection = bindStateSelection({
+      state, actions, bars, stamp, selectDetails: orderPrices?.select, sellPlanAt: orderPrices?.sellPlanAt,
+      marker: panel ? attachStateMarker(chart, candles, value) : null,
+      reveal: (bar, root, zoom, close) =>
+        revealState(mountedChart, bars, bar, root, zoom, candles.priceToCoordinate(value(close))),
+      onReadout(item) {
+        orderPrices?.focus?.(item?.row.time);
+        pinnedBar = item?.bar;
+        readout(pinnedBar ?? bars.at(-1));
+        syncTrade?.(item?.row.time);
+        placement?.layout();
+      },
+    });
+    syncTrade = mountTradeOverlay({ chart, candles, state, actions, bars, stamp, priceValue: value,
+      onSelect: selection.trade, onCandle: selection.candle, orderLimit: orderPrices?.atFill });
+    if (pinnedBar) syncTrade?.(state.stateWindow);
+  }
+  const reset = () => mountedChart.timeScale().fitContent();
   reset();
+  selection?.restore?.(true);
   document.querySelector('#reset-chart').onclick = reset;
   relativeToggle.onchange = e => actions.setChartView({ relativeCompare: e.target.checked });
   const indexChoice = document.querySelector('#index-choice');
@@ -277,7 +316,12 @@ export function mountChart({ state, actions, onForecastDetail }) {
     `${state.candles.source} · ${bars.length}根 · ${rows[0].time} 至 ${state.candles.asOf} 北京时间` +
     (relative ? ' · 比较基准 ' + common.referenceTime + ' = 0%；保留基准前历史'
       : ' · ' + (benchmarkData?.source ?? '指数缺失') + ' · 左右轴独立缩放');
-  const mountedChart = chart;
-  observer = new ResizeObserver(() => requestAnimationFrame(() => { if (chart === mountedChart) reset(); }));
+  let lastWidth = el.clientWidth;
+  observer = new ResizeObserver(() => requestAnimationFrame(() => {
+    if (chart !== mountedChart || el.clientWidth === lastWidth) return;
+    lastWidth = el.clientWidth;
+    if (pinnedBar) selection.restore?.();
+    else reset();
+  }));
   observer.observe(el);
 }

@@ -17,6 +17,8 @@ export const ENGINE_FILES = [
   'strategy/core/settlement.mjs',
   'contracts/trading-policy.mjs',
   'strategy/contracts/rule-set.mjs',
+  'strategy/contracts/decision-trace.mjs',
+  'strategy/contracts/state-graph.mjs',
   'strategy/contracts/execution.mjs',
   'strategy/backtest.mjs',
   'contracts/strategy-config.mjs',

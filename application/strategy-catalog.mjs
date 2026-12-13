@@ -6,7 +6,7 @@
  * @param {(config: object) => object} options.validate 策略文件校验端口
  * @returns {{active: string, strategies: object[]}} 方案清单 DTO
  */
-export function strategyCatalog({ repository, validate }) {
+export function strategyCatalog({ repository, validate, describe }) {
   const strategies = repository.list().map(entry => {
     const base = { file: entry.file, active: entry.file === repository.defaultName };
     if (entry.error) {
@@ -20,6 +20,7 @@ export function strategyCatalog({ repository, validate }) {
         version: config.version,
         ruleSet: config.ruleSet,
         valid: true,
+        profile: describe?.(config) ?? null,
         error: null,
       };
     } catch (error) {

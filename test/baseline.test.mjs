@@ -1,3 +1,4 @@
+import { verifyPriceBaseline } from '../scripts/verification/price-baseline.mjs';
 // 固定成交、权益、周期与价格线。DTO 与事件格式按当前合同另行验收。
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -32,7 +33,7 @@ const replay = capital => runBacktest(input, { strategy: defaultStrategy, capita
 test('M0 黄金结果：默认策略回测的摘要与轨迹不变', () => {
   const baseline = replay(78784);
   for (const key of ['cycles', 'priceWindows', 'daily', 'marks']) {
-    assert.equal(digest(baseline[key]), GOLDEN[key], key + ' 摘要发生漂移');
+    assert.equal(digest(key === 'priceWindows' ? verifyPriceBaseline(baseline) : baseline[key]), GOLDEN[key], key + ' 摘要发生漂移');
   }
 });
 
@@ -107,7 +108,7 @@ test('HTTP DTO 合同', async t => {
   assert.deepEqual(Object.keys(candles.benchmark), ['symbol', 'name', 'unit', 'source', 'rows', 'asOf']);
 
   const trades = await get('/api/strategy-trades');
-  assert.deepEqual(Object.keys(trades), ['schema', 'strategy', 'version', 'symbol', 'from', 'to', 'source', 'books', 'priceWindows', 'events', 'comparisons']);
+  assert.deepEqual(Object.keys(trades), ['schema', 'strategy', 'version', 'symbol', 'from', 'to', 'source', 'books', 'decisionTrace', 'priceWindows', 'events', 'comparisons']);
   assert.deepEqual(Object.keys(trades.books[0]), ['id', 'capital', 'markedNet', 'markedReturnPct', 'liquidationNet', 'liquidationReturnPct',
     'maxDDPct', 'maxDeployed', 'finalShares', 'counts', 'tradedDays', 'trades']);
   assert.deepEqual(Object.keys(trades.books[0].trades[0]), ['kind', 'orderId', 'orderType', 'time', 'price', 'shares', 'holdings', 'fee', 'net', 'reason']);
@@ -121,5 +122,5 @@ test('远端 5a8d047 显式本金 10 万元的周期、逐日与逐窗权益保�
   };
   const baseline = replay(100000);
   assert.equal(baseline.summary.capital, 100000);
-  for (const key of ['cycles', 'daily', 'marks']) assert.equal(digest(baseline[key]), expected[key], key);
+  for (const key of ['cycles', 'daily', 'marks']) assert.equal(digest(key === 'priceWindows' ? verifyPriceBaseline(baseline) : baseline[key]), expected[key], key);
 });

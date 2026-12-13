@@ -34,7 +34,7 @@ export function createAppStore(initial) {
         boot, catalog,
         missingRun: !!state.strategyView && !selected,
         strategyView,
-        timeframe: !state.boot && strategyView ? '1d' : state.timeframe,
+        timeframe: !state.boot && strategyView ? (state.stateWindow ? '30m' : '1d') : state.timeframe,
         backtestCapital: !state.boot && Number.isFinite(selected?.metrics?.capital)
           ? String(selected.metrics.capital) : state.backtestCapital,
         rangeTo: state.rangeTo || boot.snapshotDate,
@@ -80,7 +80,8 @@ export function createAppStore(initial) {
       patch({
         page: 'overview', strategyView: id,
         timeframe: !state.strategyView && id ? '1d' : state.timeframe,
-        focusTradeTime: null, backtestDirty: false, missingRun: false,
+        focusTradeTime: null, stateWindow: null, showStrategyState: false,
+        backtestDirty: false, missingRun: false,
         backtestCapital: Number.isFinite(capital) ? String(capital) : state.backtestCapital,
         backtestStrategyFile: scheme?.file ?? null,
         backtestFrom: run.from,

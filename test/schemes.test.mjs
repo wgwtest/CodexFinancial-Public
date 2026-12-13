@@ -107,11 +107,11 @@ test('方案清单接口读取策略文件目录，不依赖行情', async t => 
   const catalog = await response.json();
   assert.equal(catalog.active, 'b7-high.json');
   assert.deepEqual(catalog.strategies.map(scheme => scheme.file),
-    ['b7-high-tuned-a.json', 'b7-high-tuned-b.json', 'b7-high-window.json', 'b7-high.json']);
+    ['b7-high-tuned-a.json', 'b7-high-tuned-b.json', 'b7-high-window.json', 'b7-high.json', 'rebound-075.json', 'rebound-high.json']);
   assert.ok(catalog.strategies.every(scheme => scheme.valid));
   assert.deepEqual(catalog.strategies.filter(scheme => scheme.active).map(scheme => scheme.id), ['B7-High']);
   assert.deepEqual(Object.keys(catalog.strategies[0]),
-    ['file', 'active', 'id', 'version', 'ruleSet', 'valid', 'error']);
+    ['file', 'active', 'id', 'version', 'ruleSet', 'valid', 'profile', 'error']);
 });
 
 test('方案页只读渲染：标注当前加载项、列出回放并给出切换入口', () => {

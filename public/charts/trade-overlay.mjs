@@ -1,5 +1,6 @@
 // 成交回放叠加层：成交标记与逐笔详情。
 // 只读取状态；选中成交通过 store action 记录，不直接修改共享状态。
+import { candleFor, windowCount } from '../state/window-time.mjs';
 import { capitalLabel } from '../state/format.mjs';
 const marks = {
   buy: { label: '首仓买入', symbol: '买', color: '#155aba' },
@@ -8,7 +9,7 @@ const marks = {
 };
 const exitLabels = {
   basket_target: '达到整仓目标', profit_limit: '反弹止盈', profit_partial: '分批止盈',
-  trail_exit: '跟踪退出', loss_exit: '亏损风控', time_exit: '到期退出', account_loss_exit: '账户风控',
+  target_exit: '达标兑现', trail_exit: '跟踪退出', loss_exit: '亏损风控', time_exit: '到期退出', account_loss_exit: '账户风控',
 };
 const money = new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const signed = value => (value > 0 ? '+' : '') + money.format(value);
@@ -34,17 +35,37 @@ export function tradeReadoutMarkup(priceControls = '') {
  * 图表 K 线与成交窗口都使用收盘时间戳。
  * 行情缺少某根 K 线时绝不把成交挪到另一个交易日。
  */
-export function matchTradeCandles(trades, bars, stamp) {
+export function matchTradeCandles(trades, bars, stamp, replay, timeframe) {
+  // 成交时间可细于半小时。用引擎的事件区间反查所属窗口，不用相同时间戳猜先后。
+  const ends = new Map();
+  for (const row of replay?.decisionTrace?.windows ?? []) {
+    for (let i = row.firstEvent; i < row.endEvent; i++) {
+      const event = replay.events?.[i];
+      if (event?.type === 'filled') ends.set(event.orderId, row.time);
+    }
+  }
   const byDate = new Map();
   for (const bar of bars) {
     if (!byDate.has(bar.date)) byDate.set(bar.date, []);
     byDate.get(bar.date).push(bar);
   }
   return trades.flatMap(trade => {
-    const fillEnd = stamp(trade.time);
-    const candle = byDate.get(trade.time.slice(0, 10))?.find(bar => bar.time >= fillEnd);
-    return candle ? [{ ...trade, candleTime: candle.time }] : [];
+    const windowTime = ends.get(trade.orderId) ?? trade.time;
+    const day = byDate.get(windowTime.slice(0, 10));
+    const end = timeframe && candleFor(windowTime, windowCount(timeframe), stamp);
+    const candle = end ? day?.find(bar => bar.time === end.time) : day?.find(bar => bar.time >= stamp(windowTime));
+    return candle ? [{ ...trade, windowTime, candleTime: candle.time }] : [];
   });
+}
+
+// 成交导航与当前窗口严格分开。没有成交的时间只允许跳向相邻的真实成交。
+export function tradeNeighbors(matches, time) {
+  const index = matches.findIndex(trade => (trade.windowTime ?? trade.time) >= time);
+  const current = (matches[index]?.windowTime ?? matches[index]?.time) === time ? index : -1;
+  return {
+    current, previous: index < 0 ? matches.length - 1 : index - 1,
+    next: current < 0 ? index : current + 1,
+  };
 }
 
 function attachTradeBadges(chart, series, trades, priceValue) {
@@ -147,13 +168,13 @@ function attachTradeBadges(chart, series, trades, priceValue) {
  * @param {(t: string) => number} options.stamp 时间戳转换
  * @param {(v: number) => number} options.priceValue 价格刻度转换
  */
-export function mountTradeOverlay({ chart, candles, state, actions, bars, stamp, priceValue, orderLimit }) {
+export function mountTradeOverlay({ chart, candles, state, actions, bars, stamp, priceValue, orderLimit, onSelect, onCandle }) {
   const replay = state.tradeReplay;
   const book = replay?.books.find(row => row.id === state.strategyView);
   const summary = document.querySelector('#trade-summary');
   const detail = document.querySelector('#trade-detail');
   if (!book || !summary || !detail) return;
-  const matches = matchTradeCandles(book.trades, bars, stamp);
+  const matches = matchTradeCandles(book.trades, bars, stamp, replay, state.timeframe);
   const unmatched = book.trades.length - matches.length;
   summary.hidden = unmatched === 0;
   summary.textContent = unmatched ? `${unmatched} 笔成交缺少对应 K 线` : '';
@@ -184,6 +205,7 @@ export function mountTradeOverlay({ chart, candles, state, actions, bars, stamp,
   const position = document.querySelector('#trade-position');
   let current = Math.max(0, matches.findIndex(trade => trade.time === state.focusTradeTime));
 
+  let before, after;
   const jumpTo = () => {
     const trade = matches[current];
     if (!trade) return;
@@ -192,8 +214,10 @@ export function mountTradeOverlay({ chart, candles, state, actions, bars, stamp,
       from: bars[Math.max(0, i - 12)].time, to: bars[Math.min(bars.length - 1, i + 12)].time,
     });
   };
-  function select(index, reveal = false) {
+  function select(index, reveal = false, source = 'trade') {
     current = index;
+    before = index - 1;
+    after = index + 1;
     const trade = matches[current];
     previous.disabled = !trade || current === 0;
     next.disabled = !trade || current === matches.length - 1;
@@ -203,6 +227,7 @@ export function mountTradeOverlay({ chart, candles, state, actions, bars, stamp,
       detail.textContent = '当前图表没有可定位的成交';
       return;
     }
+    if (source !== 'sync') onSelect?.(trade.windowTime, source);
     actions.setFocusTradeTime(trade.time);
     const kind = document.createElement('strong');
     kind.className = 'trade-' + trade.kind;
@@ -236,19 +261,36 @@ export function mountTradeOverlay({ chart, candles, state, actions, bars, stamp,
       if (!range || trade.candleTime < range.from || trade.candleTime > range.to) jumpTo();
     }
   }
-  previous.onclick = () => select(current - 1, true);
-  next.onclick = () => select(current + 1, true);
-  focus.onclick = jumpTo;
+  previous.onclick = () => select(before, true);
+  next.onclick = () => select(after, true);
+  focus.onclick = () => { select(current); jumpTo(); };
   chart.subscribeClick(event => {
-    const hitBadge = event.point ? layer.pick(event.point) : null;
+    const hitBadge = event.paneIndex === 0 && event.point ? layer.pick(event.point) : null;
     if (hitBadge) { select(hitBadge.index); return; }
+    if (typeof event.time === 'number' && onCandle?.(event.time)) return;
     const candidates = matches.map((trade, index) => ({ trade, index }))
       .filter(({ trade }) => event.time === trade.candleTime);
     if (!candidates.length) return;
     const price = event.point ? candles.coordinateToPrice(event.point.y) : null;
     const hit = price === null ? candidates[0] : candidates.reduce((left, right) =>
       Math.abs(priceValue(left.trade.price) - price) <= Math.abs(priceValue(right.trade.price) - price) ? left : right);
-    select(hit.index);
+    select(hit.index, false, 'sync');
   });
-  select(current);
+  select(current, false, 'init');
+  return time => {
+    if (!time) { select(current, false, 'sync'); return; }
+    const neighbors = tradeNeighbors(matches, time);
+    if (neighbors.current >= 0) {
+      if (matches[current]?.windowTime !== time || focus.disabled) select(neighbors.current, false, 'sync');
+      return;
+    }
+    before = neighbors.previous;
+    after = neighbors.next;
+    previous.disabled = !matches[before];
+    next.disabled = !matches[after];
+    focus.disabled = true;
+    position.textContent = '— / ' + matches.length;
+    detail.textContent = time.slice(0, 16) + ' · 本窗口无成交';
+    layer.setSelected(-1);
+  };
 }

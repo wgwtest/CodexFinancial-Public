@@ -1,3 +1,4 @@
+import { insideDailyBand } from '../../contracts/trading-policy.mjs';
 // 保守撮合适配器：依据订单意图、行情窗口和交易约束产生成交事实。
 // 只返回成交或未成交，不修改账本，也不推导账户状态。
 import { cents } from '../../shared/pricing.mjs';
@@ -45,16 +46,14 @@ function canTrade(bar, day, config, side, qty, runtime) {
 }
 
 function fillLimit(bars, day, config, side, limit, qty, resting, runtime) {
-  const lower = day.policy.lower;
   const upper = day.policy.upper;
-  if ((limit < lower - 1e-8 && side === 'buy') || limit > upper + 1e-8) return null;
-  const executableLimit = side === 'sell' ? Math.max(lower, limit) : limit;
+  if (!insideDailyBand(limit, day.policy)) return null;
   for (let index = 0; index < bars.length; index++) {
     const bar = bars[index];
     if (!canTrade(bar, day, config, side, qty, runtime)) continue;
     if (side === 'sell') {
-      if (bar.h + 1e-8 >= executableLimit + config.penetration) {
-        const price = config.fixedExitFill ? executableLimit : cents(Math.max(executableLimit, bar.o - config.slip));
+      if (bar.h + 1e-8 >= limit + config.penetration) {
+        const price = config.fixedExitFill ? limit : cents(Math.max(limit, bar.o - config.slip));
         return { bar, price, fillType: 'sell_limit' };
       }
     } else {
@@ -82,8 +81,9 @@ function marketSale(bars, day, config, qty, runtime) {
 
 /** 价格笼子检查：限价是否落在当日可申报范围内。 */
 function accepts(intent, market, config) {
+  if (!insideDailyBand(intent.limit, market.day.policy)) return false;
   if (!config.betaPriceCage || market.day.date < '2023-04-10') return true;
-  const limit = intent.side === 'sell' ? Math.max(market.day.policy.lower, intent.limit) : intent.limit;
+  const limit = intent.limit;
   const benchmark = market.bars[0].o;
   const bid = cents(benchmark - (config.betaCageSpread ?? .01));
   const ask = cents(benchmark + (config.betaCageSpread ?? .01));

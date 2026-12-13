@@ -16,7 +16,7 @@ export const rulesSchema = parameterSchema([
     betaVolTarget betaWeakTrendScale betaWeakTrendThreshold`],
   [count, 'betaAddDeadline betaAddSpacing betaRestBars betaRiskTrendLen'],
   [positiveCount, 'betaBreakoutDays betaLookback betaRetestAge betaSlowLen'],
-  [boolean, 'betaBandUnconfirmedAdd betaLongGateAdds betaMarketGateAdds betaRestIntrabar'],
+  [boolean, 'betaAddUnlimited betaBandUnconfirmedAdd betaLongGateAdds betaMarketGateAdds betaRestIntrabar'],
   [slots, 'betaCounterSlots betaSlots betaTrendSlots'],
   [entry, 'betaEntry'],
   [value => value !== 'regimeSwitch' && entry(value), 'betaCounterEntry betaTrendEntry'],
@@ -35,7 +35,7 @@ Object.assign(rulesSchema, {
 
 /** risk 分组：风险预算、退出方式、冷却与账户级风控。 */
 export const riskSchema = parameterSchema([
-  [nonnegative, `betaClipATR betaClipSeparation betaCounterTakeATR betaTailCapATR betaTakeATR betaTrailATR`],
+  [nonnegative, `betaHighTolerance betaClipATR betaClipSeparation betaCounterTakeATR betaTailCapATR betaTakeATR betaTrailATR`],
   [fraction, `betaAccountDrawdown betaClipFraction betaCounterStop betaCycleBudget betaHardCycleCash
     betaLockedFrac betaMarketRisk betaMaxExposure betaStopPct betaStressDrop betaTakePct betaTargetFadeFloor`],
   [count, `betaClipMax betaCooldown betaDamageMinAge betaEquityCooldown betaTailDays betaTargetFadeDays`],
@@ -45,6 +45,7 @@ export const riskSchema = parameterSchema([
 ]);
 
 Object.assign(riskSchema, {
+  betaExtension: oneOf('sessionHigh'),
   betaEquityReentry: oneOf('monthly', 'rising', 'trend', 'none'),
   betaReentry: oneOf('cooldown', 'reclaim', 'trend'),
   betaRiskMode: oneOf('always', 'decay', 'trough'),

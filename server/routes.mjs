@@ -29,7 +29,7 @@ const ROUTES = new Set([
  * @param {(config: object) => object} [ports.validateStrategy] 策略文件校验端口
  * @returns {(req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse, url: URL) => Promise<boolean>} 返回是否已处理该请求
  */
-export function createApiHandler({ markets, backtests, personal, strategy, strategyRepository, validateStrategy, sourceDigest }) {
+export function createApiHandler({ markets, backtests, personal, strategy, strategyRepository, validateStrategy, describeStrategy, sourceDigest }) {
   return async function handleApi(req, res, url) {
     const route = req.method + ' ' + url.pathname;
     // 前端模块也位于 /api/ 之下；未知路径交给静态资源处理，不做本机校验。
@@ -44,7 +44,7 @@ export function createApiHandler({ markets, backtests, personal, strategy, strat
       if (!strategyRepository || !validateStrategy) {
         throw new ApplicationError(503, '本服务未装配策略方案目录');
       }
-      reply(res, 200, strategyCatalog({ repository: strategyRepository, validate: validateStrategy }));
+      reply(res, 200, strategyCatalog({ repository: strategyRepository, validate: validateStrategy, describe: describeStrategy }));
       return true;
     }
     const symbol = url.searchParams.get('symbol') ?? 'DEMO';

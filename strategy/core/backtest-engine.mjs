@@ -1,4 +1,5 @@
-import { tradingPolicy } from '../../contracts/trading-policy.mjs';
+import { createDecisionTrace } from '../contracts/decision-trace.mjs';
+import { tradingPolicy, insideDailyBand } from '../../contracts/trading-policy.mjs';
 // 回测引擎：编排时钟、规则、撮合、账本和结果汇总。
 // 不导入任何具体规则实现，也不访问文件系统、网络或 HTTP。
 import assert from 'node:assert/strict';
@@ -34,6 +35,7 @@ export function runBacktest(input, { config, ruleSet, execution, capital, symbol
   const trades = [], daily = [], marks = [], orders = [], blocks = [], priceWindows = [];
   const counts = new Map();
   const events = [];
+  const decisions = trace ? createDecisionTrace(ruleSet, config) : null;
   const record = (type, stamp, data) => {
     if (trace) events.push({ ...data, eventId: events.length + 1, type, stamp });
   };
@@ -96,6 +98,10 @@ export function runBacktest(input, { config, ruleSet, execution, capital, symbol
         (pending || preplanned?.order.qty > 0 && !preplanned.miss);
 
       const beforeExit = ledger.snapshot();
+      const decision = decisions?.observe(context(!!reservedBuyWindow), bar.stamp, events.length);
+      const rejection = limit => insideDailyBand(limit, policy)
+        ? { reason: 'price_cage_rejected' }
+        : { reason: 'daily_price_limit', lower: policy.lower, upper: policy.upper };
       if (beforeExit.shares) {
         const exit = ruleSet.planExit(context(reservedBuyWindow));
         exitReason = exit.reason;
@@ -118,7 +124,10 @@ export function runBacktest(input, { config, ruleSet, execution, capital, symbol
           record('signal', stamp, order);
           const accepted = intent.type === 'market' || execution.accepts(request, marketForExecution, execConfig);
           let fill = null;
-          if (!accepted) block(stamp, 'price_cage_rejected', order);
+          if (!accepted) {
+            const refused = rejection(limit);
+            block(stamp, refused.reason, { ...order, ...refused });
+          }
           else {
             if (trace) orders.push(order);
             record('submitted', stamp, order);
@@ -181,7 +190,11 @@ export function runBacktest(input, { config, ruleSet, execution, capital, symbol
             if (trace) orders.push(pending);
             record('submitted', stamp, pending);
           }
-          else block(stamp, miss ? 'forced_missed_order' : !cageOK ? 'price_cage_rejected' : !affordable ? 'cash' : blockedBy ?? 'risk_budget', order);
+          else {
+            const refused = !cageOK ? rejection(order.limit) : {};
+            block(stamp, miss ? 'forced_missed_order' : refused.reason ?? (!affordable ? 'cash' : blockedBy ?? 'risk_budget'),
+              { ...order, lower: refused.lower, upper: refused.upper });
+          }
         }
       }
 
@@ -219,7 +232,6 @@ export function runBacktest(input, { config, ruleSet, execution, capital, symbol
       market = { day: visible(), feature, atr, lastKnown: bar.c };
       const eligible = trigger && beforeExit.shares === ledger.snapshot().shares;
       if (eligible) {
-        if (prices) prices[trigger.key] = trigger.price;
         record('threshold', stamp, { key: trigger.key, target: trigger.price, knownUntil: seen });
       }
       if (prices && Object.keys(prices).length > 1) priceWindows.push(prices);
@@ -231,9 +243,16 @@ export function runBacktest(input, { config, ruleSet, execution, capital, symbol
         pending = null;
         record('triggered', bar.stamp, { target: trigger.price, qty: beforeExit.sellableShares });
       }
+      if (decision) {
+        decision.endEvent = events.length;
+        decision.high = bar.h;
+        decision.low = bar.l;
+        decision.close = bar.c;
+      }
       lastKnown = bar.c;
       ruleSet.onBarClose({ price: bar.c }, closing());
       const value = ledger.mark(bar);
+      decisions?.close?.(decision, closing(), events);
       const afterBar = ledger.snapshot();
       assert(afterBar.cash >= -1e-6 && afterBar.shares >= 0 && Number.isInteger(afterBar.shares));
       if (trace || j === day.b.length - 1) {
@@ -294,5 +313,5 @@ export function runBacktest(input, { config, ruleSet, execution, capital, symbol
   assert(Math.abs(summary.markedNet - facts.realized - summary.unrealized) < 1e-6);
   assert(Math.abs(daily.at(-1).equity - equity) < 1e-6);
   assert(trades.every(trade => trade.side !== 'sell' || trade.consumedLots.every(lot => lot.date < endDate(trade.stamp))));
-  return { config, summary, trades, cycles: facts.cycles, marks, daily, blocks, orders, priceWindows, events };
+  return { config, summary, trades, cycles: facts.cycles, marks, daily, blocks, orders, priceWindows, events, decisionTrace: decisions?.trace };
 }
